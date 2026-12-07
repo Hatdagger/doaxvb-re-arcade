@@ -44,7 +44,13 @@ offline checks, tested by `tools/test_doa3_model.py`.
 `d3d_draw_adapter.c`) asks `recomp_doa3_skin_draw` about every draw it has
 built, just before submitting it. No guest function is replaced and no
 guest memory is written. A draw whose vertex data lies inside a skinned
-slot's body or swimsuit model is left out of the host frame. The first such
+slot's body or swimsuit model, inside any other model the slot record
+points to (a tagged pointer to an XPR with `MDL` in its user record), or in
+one of the slot's joint-piece vertex buffers (`0x4CA640 + slot * 0x400`,
+32-byte records, count byte at `0x4CB644 + slot`; see
+[`body-joints.md`](body-joints.md)) is left out of the host frame. The
+first prototype hid only body and swimsuit, and the girl's joint pieces
+showed through the DOA3 model. The first such
 draw in a frame is used as a template (camera, depth, fog and render target)
 for the DOA3 pieces, which are submitted in its place. Draws to off-screen
 targets, such as the shadow pass, keep the girl's own shape.

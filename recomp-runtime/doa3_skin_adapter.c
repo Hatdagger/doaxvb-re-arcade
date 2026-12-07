@@ -40,6 +40,13 @@ enum {
     SLOT_ROOT_SIZE = 0xbcu,
     BONE_BANKS = 0x004d3650u,
     BONE_BANK_SIZE = 0x800u,
+    /* Joint pieces (docs/body-joints.md): 32-byte records, up to 32 a slot,
+       the first word the piece's vertex buffer; the count is a byte. */
+    JOINT_RECORDS = 0x004ca640u,
+    JOINT_RECORD_STRIDE = 0x400u,
+    JOINT_RECORD_SIZE = 0x20u,
+    JOINT_COUNTS = 0x004cb644u,
+    JOINT_MAX = 32u,
     DOA3_TITLE = 0x54430001u,
     DOA3_COSTUME_TABLE = 0x00308770u,
     DOA3_CHARACTERS = 25u,
@@ -502,9 +509,50 @@ static bool inside_model(uint32_t model, uint32_t address)
     uint32_t size;
     /* Contiguous allocations carry the 0x80000000 tag. */
     model &= 0x0fffffffu;
-    if (model == 0u || address < model) return false;
+    if (model == 0u || model >= RECOMP_XBOX_RAM_SIZE - 0x20u || address < model) return false;
     recomp_guest_load(&size, model + 4u, sizeof size);
     return address - model < size;
+}
+
+/* Any model the slot record holds besides body and swimsuit (head, hair or
+   other pieces some girls load separately): a tagged pointer to an XPR whose
+   user record starts with MDL. Companions and motions have no MDL there. */
+static bool inside_slot_models(uint32_t record, uint32_t address)
+{
+    uint32_t words[SLOT_RECORD_SIZE / 4u];
+
+    recomp_guest_load(words, record, sizeof words);
+    for (uint32_t i = 0u; i < SLOT_RECORD_SIZE / 4u; ++i) {
+        uint32_t model = words[i] & 0x0fffffffu;
+        char tag[4];
+        if ((words[i] & 0xf0000000u) != 0x80000000u || model == 0u || model >= RECOMP_XBOX_RAM_SIZE - 0x20u)
+            continue;
+        recomp_guest_load(tag, model + 20u, sizeof tag);
+        if (memcmp(tag, "MDL", 4u) == 0 && inside_model(words[i], address)) return true;
+    }
+    return false;
+}
+
+/* The girl's joint pieces are bent into their own vertex buffers each frame,
+   outside her models, so they need their own test. The record's first word
+   is either the vertex data or a D3D vertex buffer whose data word is +4;
+   either matches. */
+static bool slot_joint_piece(uint32_t slot, uint32_t address)
+{
+    uint8_t count;
+
+    recomp_guest_load(&count, JOINT_COUNTS + slot, 1u);
+    if (count > JOINT_MAX) count = JOINT_MAX;
+    for (uint32_t j = 0u; j < count; ++j) {
+        uint32_t buffer, data;
+        recomp_guest_load(&buffer, JOINT_RECORDS + slot * JOINT_RECORD_STRIDE + j * JOINT_RECORD_SIZE, sizeof buffer);
+        if (buffer == 0u) continue;
+        if ((buffer & 0x0fffffffu) == address) return true;
+        if ((buffer & 0x0fffffffu) >= RECOMP_XBOX_RAM_SIZE - 8u) continue;
+        recomp_guest_load(&data, (buffer & 0x0fffffffu) + 4u, sizeof data);
+        if (data != 0u && (data & 0x0fffffffu) == address) return true;
+    }
+    return false;
 }
 
 bool recomp_doa3_skin_draw(const RecompD3dPresenterDrawCommand *draw, uint32_t vertex_data)
@@ -552,7 +600,8 @@ bool recomp_doa3_skin_draw(const RecompD3dPresenterDrawCommand *draw, uint32_t v
 
         recomp_guest_load(&body, record + 8u, sizeof body);
         recomp_guest_load(&suit, record + 0x10u, sizeof suit);
-        if (!inside_model(body, vertex_data) && !inside_model(suit, vertex_data)) continue;
+        if (!inside_model(body, vertex_data) && !inside_model(suit, vertex_data) &&
+            !inside_slot_models(record, vertex_data) && !slot_joint_piece(slot, vertex_data)) continue;
         recomp_guest_load(&character, SLOT_ROOTS + slot * SLOT_ROOT_SIZE + 1u, 1u);
         int chosen = -1;
         for (int i = 0; i < skin_count; ++i) {
