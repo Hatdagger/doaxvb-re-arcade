@@ -1,0 +1,322 @@
+/* Arcade mode's rules on synthetic data; no retail data or generated code. */
+#include "arcade_model.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define CHECK(c) do { if (!(c)) { fprintf(stderr, "Arcade line %d: %s\n", __LINE__, #c); return 1; } } while (0)
+
+enum { FPS = 60, SHARED_FIRST = 1, SHARED_LAST = 0x130, EXCLUSIVE_FIRST = 0x131 };
+
+/* 304 shared suits and three of her own for each girl, like the game. */
+static void make_catalog(ArcadeSuitCatalog *catalog)
+{
+    memset(catalog, 0, sizeof *catalog);
+    for (unsigned suit = SHARED_FIRST; suit <= SHARED_LAST; ++suit) {
+        catalog->wear[suit] = 0xFF;
+    }
+    for (unsigned i = 0; i < ARCADE_GIRLS * 3; ++i) {
+        catalog->wear[EXCLUSIVE_FIRST + i] = (uint8_t)(1u << (i / 3));
+    }
+}
+
+static int test_coins(void)
+{
+    ArcadeConfig config;
+    ArcadeCoins coins;
+
+    arcade_config_default(&config);
+    memset(&coins, 0, sizeof coins);
+    CHECK(!arcade_has_credit(&coins, &config));
+    CHECK(arcade_coin_sample(&coins, &config, true, 1000));
+    CHECK(!arcade_coin_sample(&coins, &config, true, 1010)); /* held */
+    CHECK(!arcade_coin_sample(&coins, &config, false, 1020));
+    CHECK(!arcade_coin_sample(&coins, &config, true, 1021)); /* bounce */
+    CHECK(!arcade_coin_sample(&coins, &config, false, 1040));
+    CHECK(arcade_coin_sample(&coins, &config, true, 1200));
+    CHECK(coins.credits == 2 && coins.total_coins == 2);
+    CHECK(arcade_spend_credit(&coins, &config) && arcade_spend_credit(&coins, &config));
+    CHECK(!arcade_spend_credit(&coins, &config));
+
+    config.coins_per_credit = 2;
+    CHECK(arcade_coin_sample(&coins, &config, false, 1300) == false);
+    CHECK(arcade_coin_sample(&coins, &config, true, 1400));
+    CHECK(coins.credits == 0);
+    arcade_coin_sample(&coins, &config, false, 1500);
+    CHECK(arcade_coin_sample(&coins, &config, true, 1600));
+    CHECK(coins.credits == 1);
+
+    config.free_play = true;
+    coins.credits = 0;
+    CHECK(arcade_has_credit(&coins, &config) && arcade_spend_credit(&coins, &config));
+    return 0;
+}
+
+static int test_ladder(void)
+{
+    ArcadeConfig config;
+    unsigned confident_rounds = 0;
+
+    arcade_config_default(&config);
+    CHECK(config.ladder[0].partner == ARCADE_CONFIDENT);
+    for (unsigned round = 0; round < ARCADE_ROUNDS; ++round) {
+        const ArcadeRoundSetup *setup = &config.ladder[round];
+        const unsigned confident =
+            (setup->opponent[0] == ARCADE_CONFIDENT) + (setup->opponent[1] == ARCADE_CONFIDENT);
+
+        CHECK(confident <= 1);
+        confident_rounds += confident;
+        if (round > 0) {
+            CHECK(setup->points_to_win >= config.ladder[round - 1].points_to_win);
+            CHECK(setup->partner == ARCADE_GAME_OWN);
+        }
+    }
+    CHECK(confident_rounds == 2);
+    CHECK(config.ladder[6].opponent[0] == ARCADE_CONFIDENT && config.ladder[6].opponent[1] == ARCADE_UNWILLING);
+    CHECK(config.ladder[7].opponent[0] == ARCADE_CONFIDENT && config.ladder[7].opponent[1] == ARCADE_NORMAL);
+    return 0;
+}
+
+static int test_awards(void)
+{
+    ArcadeSuitCatalog catalog;
+    ArcadeWardrobe wardrobe;
+    ArcadeAward award;
+    const uint8_t girl = 2, partner = 5;
+
+    make_catalog(&catalog);
+    memset(&wardrobe, 0, sizeof wardrobe);
+    /* The partner owns suit 1; the award skips suits either owns. */
+    wardrobe.owned[1] = 1u << partner;
+    for (uint32_t random = 0; random < 50; ++random) {
+        ArcadeWardrobe copy = wardrobe;
+
+        CHECK(arcade_award_round(&copy, &catalog, girl, partner, random, &award));
+        CHECK(award.shared >= 2 && award.shared <= SHARED_LAST);
+        CHECK(award.exclusive[0] == ARCADE_NO_SUIT && award.exclusive[1] == ARCADE_NO_SUIT);
+        CHECK(copy.owned[award.shared] == ((1u << girl) | (1u << partner)));
+    }
+
+    /* Only suits one of them lacks are left: they still come before
+       exclusives. */
+    for (unsigned suit = SHARED_FIRST; suit <= SHARED_LAST; ++suit) {
+        wardrobe.owned[suit] = 1u << girl;
+    }
+    CHECK(arcade_award_round(&wardrobe, &catalog, girl, partner, 3, &award));
+    CHECK(award.shared != ARCADE_NO_SUIT);
+    /* The girl already owned it and owns every shared suit: she gets one of
+       her own as well. */
+    CHECK(award.exclusive[0] >= EXCLUSIVE_FIRST + girl * 3 && award.exclusive[0] < EXCLUSIVE_FIRST + girl * 3 + 3);
+    CHECK(award.exclusive[1] == ARCADE_NO_SUIT);
+
+    /* Everyone owns every shared suit: exclusives only, each her own. */
+    for (unsigned suit = SHARED_FIRST; suit <= SHARED_LAST; ++suit) {
+        wardrobe.owned[suit] = 0xFF;
+    }
+    for (unsigned n = 0; n < 2; ++n) {
+        CHECK(arcade_award_round(&wardrobe, &catalog, girl, partner, n, &award));
+        CHECK(award.shared == ARCADE_NO_SUIT);
+        CHECK(award.exclusive[1] >= EXCLUSIVE_FIRST + partner * 3 &&
+              award.exclusive[1] < EXCLUSIVE_FIRST + partner * 3 + 3);
+        CHECK(wardrobe.owned[award.exclusive[1]] == 1u << partner);
+    }
+    /* The girl had one from above; the partner two. One more each runs the
+       girl's out, then the partner's. */
+    CHECK(arcade_award_round(&wardrobe, &catalog, girl, partner, 0, &award));
+    CHECK(award.exclusive[0] == ARCADE_NO_SUIT && award.exclusive[1] != ARCADE_NO_SUIT);
+    CHECK(!arcade_award_round(&wardrobe, &catalog, girl, partner, 0, &award));
+    CHECK(arcade_owned_count(&wardrobe, girl) == SHARED_LAST + 3);
+
+    /* A cleared run shares its suits with every girl who can wear them. */
+    {
+        ArcadeWardrobe fresh;
+        const uint16_t suits[2] = {7, EXCLUSIVE_FIRST};
+
+        memset(&fresh, 0, sizeof fresh);
+        arcade_share_suits(&fresh, &catalog, suits, 2);
+        CHECK(fresh.owned[7] == 0xFF);
+        CHECK(fresh.owned[EXCLUSIVE_FIRST] == 1u);
+    }
+    return 0;
+}
+
+static int test_high_scores(void)
+{
+    ArcadeHighScores table;
+    ArcadeHighScore entry;
+
+    memset(&table, 0, sizeof table);
+    memset(&entry, 0, sizeof entry);
+    for (unsigned i = 0; i < ARCADE_HIGH_SCORES; ++i) {
+        entry.score = 1000u * (i + 1u);
+        CHECK(arcade_high_score_insert(&table, &entry) == 0);
+    }
+    CHECK(table.count == ARCADE_HIGH_SCORES);
+    CHECK(table.entry[0].score == 10000 && table.entry[9].score == 1000);
+    CHECK(arcade_high_score_rank(&table, 500) == -1);
+    CHECK(arcade_high_score_rank(&table, 1000) == -1); /* a tie ranks below */
+    entry.score = 5500;
+    memcpy(entry.name, "ABC", 4);
+    CHECK(arcade_high_score_insert(&table, &entry) == 5);
+    CHECK(table.entry[5].score == 5500 && strcmp(table.entry[5].name, "ABC") == 0);
+    CHECK(table.entry[4].score == 6000 && table.entry[6].score == 5000);
+    CHECK(table.entry[9].score == 2000);
+    return 0;
+}
+
+static int test_name_entry(void)
+{
+    ArcadeNameEntry entry;
+
+    arcade_name_begin(&entry);
+    CHECK(strcmp(entry.name, "AAA") == 0);
+    arcade_name_input(&entry, ARCADE_NAME_DOWN); /* wraps to the space */
+    CHECK(entry.name[0] == ' ');
+    arcade_name_input(&entry, ARCADE_NAME_UP);
+    arcade_name_input(&entry, ARCADE_NAME_UP);
+    CHECK(entry.name[0] == 'B');
+    arcade_name_input(&entry, ARCADE_NAME_CONFIRM);
+    arcade_name_input(&entry, ARCADE_NAME_BACK);
+    CHECK(entry.cursor == 0);
+    arcade_name_input(&entry, ARCADE_NAME_CONFIRM);
+    arcade_name_input(&entry, ARCADE_NAME_UP);
+    arcade_name_input(&entry, ARCADE_NAME_CONFIRM);
+    CHECK(!entry.done);
+    arcade_name_input(&entry, ARCADE_NAME_CONFIRM);
+    CHECK(entry.done && strcmp(entry.name, "BBA") == 0);
+    arcade_name_input(&entry, ARCADE_NAME_UP); /* ignored once done */
+    CHECK(strcmp(entry.name, "BBA") == 0);
+    return 0;
+}
+
+static void enter_name(ArcadeRun *run)
+{
+    for (unsigned i = 0; i < ARCADE_NAME_LENGTH; ++i) {
+        arcade_name_input(&run->name, ARCADE_NAME_CONFIRM);
+    }
+}
+
+static int test_run(void)
+{
+    ArcadeConfig config;
+    ArcadeCoins coins;
+    ArcadeRun run;
+    ArcadeWardrobe wardrobe;
+    ArcadeSuitCatalog catalog;
+    ArcadeHighScores table;
+    const ArcadeMatchResult win = {true, 1000}, loss = {false, 0};
+
+    arcade_config_default(&config);
+    config.continue_penalty_percent = 50;
+    memset(&coins, 0, sizeof coins);
+    memset(&wardrobe, 0, sizeof wardrobe);
+    memset(&table, 0, sizeof table);
+    make_catalog(&catalog);
+    arcade_run_reset(&run);
+
+    CHECK(!arcade_run_start(&run, &coins, &config)); /* no credit */
+    coins.credits = 2;
+    CHECK(arcade_run_start(&run, &coins, &config) && run.state == ARCADE_SELECT && coins.credits == 1);
+    arcade_run_team(&run, 1, 4);
+    CHECK(run.state == ARCADE_MATCH && arcade_run_round(&run, &config)->points_to_win == 7);
+
+    for (unsigned round = 0; round < 3; ++round) {
+        arcade_run_match_over(&run, &config, &win, &wardrobe, &catalog, round, FPS);
+    }
+    CHECK(run.state == ARCADE_MATCH && run.round == 3 && run.score == 3000 && run.awarded_count == 3);
+    CHECK(arcade_owned_count(&wardrobe, 1) == 3 && arcade_owned_count(&wardrobe, 4) == 3);
+    CHECK(arcade_owned_count(&wardrobe, 0) == 0); /* not shared before a full clear */
+
+    /* A loss, then a continue for the last credit within the countdown. */
+    arcade_run_match_over(&run, &config, &loss, &wardrobe, &catalog, 0, FPS);
+    CHECK(run.state == ARCADE_CONTINUE && run.continue_frames_left == 10u * FPS);
+    arcade_run_continue_frame(&run, &coins, &config, false);
+    arcade_run_continue_frame(&run, &coins, &config, true);
+    CHECK(run.state == ARCADE_MATCH && run.round == 3 && run.continues == 1 && coins.credits == 0);
+    CHECK(run.score == 1500);
+
+    for (unsigned round = 3; round < ARCADE_ROUNDS; ++round) {
+        arcade_run_match_over(&run, &config, &win, &wardrobe, &catalog, round, FPS);
+    }
+    CHECK(run.state == ARCADE_ENDING && arcade_run_cleared(&run) == ARCADE_ROUNDS);
+    CHECK(run.awarded_count == ARCADE_ROUNDS);
+    arcade_run_ending_done(&run, &wardrobe, &catalog);
+    CHECK(run.state == ARCADE_NAME_ENTRY);
+    CHECK(arcade_owned_count(&wardrobe, 0) == ARCADE_ROUNDS); /* shared on the clear */
+    enter_name(&run);
+    CHECK(arcade_run_finish(&run, &table) == 0);
+    CHECK(table.entry[0].score == 6500 && table.entry[0].rounds_cleared == ARCADE_ROUNDS);
+    CHECK(table.entry[0].girl == 1 && table.entry[0].partner == 4);
+    CHECK(run.state == ARCADE_ATTRACT);
+
+    /* No credit at the continue: the countdown runs out to name entry. */
+    config.free_play = true;
+    CHECK(arcade_run_start(&run, &coins, &config));
+    arcade_run_team(&run, 0, 1);
+    arcade_run_match_over(&run, &config, &loss, &wardrobe, &catalog, 0, FPS);
+    config.free_play = false;
+    for (unsigned frame = 0; frame < 10u * FPS; ++frame) {
+        CHECK(run.state == ARCADE_CONTINUE);
+        arcade_run_continue_frame(&run, &coins, &config, true);
+    }
+    CHECK(run.state == ARCADE_NAME_ENTRY && arcade_run_cleared(&run) == 0);
+    return 0;
+}
+
+static int test_versus(void)
+{
+    ArcadeVersus versus = {false};
+
+    CHECK(arcade_versus_match_over(&versus, true) == ARCADE_VS_OWNER_CONTINUES);
+    CHECK(arcade_versus_match_over(&versus, false) == ARCADE_VS_REMATCH_OFFERED);
+    CHECK(arcade_versus_rematch_answer(&versus, true) == ARCADE_VS_REMATCH);
+    CHECK(arcade_versus_match_over(&versus, false) == ARCADE_VS_HANDOVER);
+    CHECK(!versus.rematch_used);
+
+    CHECK(arcade_versus_match_over(&versus, false) == ARCADE_VS_REMATCH_OFFERED);
+    CHECK(arcade_versus_rematch_answer(&versus, true) == ARCADE_VS_REMATCH);
+    CHECK(arcade_versus_match_over(&versus, true) == ARCADE_VS_OWNER_CONTINUES);
+    CHECK(arcade_versus_match_over(&versus, false) == ARCADE_VS_REMATCH_OFFERED);
+    CHECK(arcade_versus_rematch_answer(&versus, false) == ARCADE_VS_HANDOVER);
+    return 0;
+}
+
+static int test_file(void)
+{
+    ArcadeProgress progress, back;
+    ArcadeHighScore entry = {"KAS", 3, 6, 8, 123456};
+    uint8_t *bytes = malloc(arcade_progress_size());
+
+    CHECK(bytes);
+    memset(&progress, 0, sizeof progress);
+    progress.wardrobe.owned[1] = 0xFF;
+    progress.wardrobe.owned[ARCADE_SUIT_END - 1] = 0x80;
+    arcade_high_score_insert(&progress.scores, &entry);
+    progress.total_coins = 42;
+    progress.total_runs = 17;
+    progress.total_clears = 3;
+    arcade_progress_write(&progress, bytes);
+    CHECK(arcade_progress_read(&back, bytes, arcade_progress_size()));
+    CHECK(memcmp(&back.wardrobe, &progress.wardrobe, sizeof back.wardrobe) == 0);
+    CHECK(back.scores.count == 1 && strcmp(back.scores.entry[0].name, "KAS") == 0);
+    CHECK(back.scores.entry[0].score == 123456 && back.scores.entry[0].partner == 6);
+    CHECK(back.total_coins == 42 && back.total_runs == 17 && back.total_clears == 3);
+
+    CHECK(!arcade_progress_read(&back, bytes, arcade_progress_size() - 1));
+    bytes[20] ^= 1u; /* a flipped bit fails the checksum */
+    CHECK(!arcade_progress_read(&back, bytes, arcade_progress_size()));
+    CHECK(back.scores.count == 0);
+    free(bytes);
+    return 0;
+}
+
+int main(void)
+{
+    if (test_coins() || test_ladder() || test_awards() || test_high_scores() || test_name_entry() ||
+        test_run() || test_versus() || test_file()) {
+        return 1;
+    }
+    puts("arcade model ok");
+    return 0;
+}
