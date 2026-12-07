@@ -6,6 +6,7 @@
 #include "d3d_pose_replay.h"
 #include "animation_split_adapter.h"
 #include "animation_probe.h"
+#include "doa3_skin_adapter.h"
 #include "game_scheduler.h"
 
 #include <inttypes.h>
@@ -2173,6 +2174,10 @@ static void recomp_d3d_draw_indexed_vertices_adapter(void)
         decline = "render-target";
         goto finished;
     }
+    /* DOA3 skins: a skinned girl's own draw is left out and her first
+       draw of the frame is drawn as the DOA3 model (doa3_skin_adapter.c,
+       docs/doa3-skins.md). Off unless RECOMP_DOA3_SKINS is set. */
+    if (recomp_doa3_skin_draw(&command.data.draw, result.plan.vertex_data)) goto finished;
     bool split_enabled = recomp_animation_split_enabled();
     /* getenv scans the whole environment; per draw it dominated world rendering. */
     static int pose_probe = -1;
