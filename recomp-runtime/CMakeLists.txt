@@ -312,6 +312,8 @@ add_executable(recomp_runtime_test
     d3d_creation_model_test.c
     d3d_draw_model.c
     d3d_draw_adapter_test.c
+    doa3_skin.c
+    doa3_skin_adapter.c
     d3d_draw_model_test.c
     d3d_frame_model.c
     d3d_frame_model_test.c
@@ -796,6 +798,8 @@ if(RECOMP_PROGRAM_DIR)
         viewer_scene.c
         suit_switch.c
         suit_switch_adapter.c
+        doa3_skin.c
+        doa3_skin_adapter.c
         overlay_text.c
         input_text.c
         unlock_swimsuits.c
@@ -1140,6 +1144,7 @@ if(WIN32)
 endif()
 add_executable(recomp_viewer_scene_test viewer_scene.c viewer_scene_test.c)
 add_executable(recomp_suit_switch_test suit_switch.c suit_switch_test.c)
+add_executable(recomp_doa3_skin_test doa3_skin.c doa3_skin_test.c)
 add_executable(recomp_unlock_swimsuits_test unlock_swimsuits_test.c)
 add_executable(recomp_ui_log_test ui_log_test.c)
 add_executable(recomp_animation_skeleton_test animation_skeleton_test.c)
@@ -1181,6 +1186,7 @@ add_test(NAME recomp-runtime-overlay-text COMMAND recomp_overlay_text_test)
 add_test(NAME recomp-runtime-screenshot COMMAND recomp_screenshot_test)
 add_test(NAME recomp-runtime-viewer-scene COMMAND recomp_viewer_scene_test)
 add_test(NAME recomp-runtime-suit-switch COMMAND recomp_suit_switch_test)
+add_test(NAME recomp-runtime-doa3-skin COMMAND recomp_doa3_skin_test)
 add_test(NAME recomp-runtime-title-idle-unexpected-table COMMAND recomp_title_idle_test --unexpected-table)
 add_test(NAME recomp-runtime-title-idle-cpu-exhibition COMMAND recomp_title_idle_test --cpu-exhibition)
 add_test(NAME recomp-runtime-unlock-swimsuits COMMAND recomp_unlock_swimsuits_test)

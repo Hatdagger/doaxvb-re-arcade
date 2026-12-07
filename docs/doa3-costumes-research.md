@@ -122,7 +122,7 @@ skeleton each frame. Animation, IK and derived joints are described in
 
 ### Archive and costume table
 
-`loadfile.afs` has 1,102 entries; the file name pointer list at `0x307430`
+The root AFS archive has 1,102 entries; the file name pointer list at `0x307430`
 is indexed by entry number. A costume is five consecutive entries: model (an
 XPR with the usual magic and `MDL` at file offset 20), companion, then three
 further files (one is a morph file of the kind DOAXVB keeps in a section);
@@ -209,7 +209,7 @@ keeps DOAXVB's girl, her animation and her bones, and replaces only what is
 drawn for Player 1:
 
 1. **Read.** A runtime module opens the DOA3 image (plain XDVDFS), reads
-   `default.xbe` for the costume table and `loadfile.afs` entries for the
+   `default.xbe` for the costume table and the root AFS archive's entries for the
    chosen costume (296/297 for Kasumi's first), into host memory. The path
    comes from a launcher setting; nothing is copied into the repository.
 2. **Decode.** Readable code for the header XOR above, the `OBJ` records,
@@ -233,6 +233,9 @@ one bone or two (the two counts at `OBJ + 0x0C` suggest a split), and how far
 DOA3's joints line up with DOAXVB's.
 
 ## 5. First milestone: per-player skins
+
+The prototype that follows from this section is described in
+[`doa3-skins.md`](doa3-skins.md).
 
 The milestone is an Exhibition match with Kasumi and Hayabusa on one team
 and Lei Fang in a DOA3 costume. In DOA3's tables Hayabusa is character 4
