@@ -530,6 +530,13 @@ int recomp_doa3_parse_skins(const char *text, RecompDoa3SkinChoice out[RECOMP_DO
     const char *p = text;
 
     if (text == NULL) return -1;
+    /* The male cast over the girls, as the player chose it: Hayabusa over
+       Kasumi, Zack over Hitomi, Bass over Tina, Jann Lee over Lei Fang, Leon
+       over Christie, Bayman over Helena, Hayate over Ayane and Brad Wong over
+       Lisa. */
+    if (strcmp(text, "men") == 0 || strcmp(text, "MEN") == 0)
+        return recomp_doa3_parse_skins("kasumi=ryu00,hitomi=zac00,tina=bas00,leifang=jan00,"
+            "christie=sam00,helena=bay00,ayane=nin00,lisa=sui00", out);
     while (*p) {
         char name[16];
         size_t length = 0u;

@@ -195,6 +195,9 @@ static void test_skins(void)
     CHECK(recomp_doa3_parse_skins("kasumi=kas1", choices) == -1);
     CHECK(recomp_doa3_parse_skins("zack=kas00", choices) == -1);
     CHECK(recomp_doa3_parse_skins("", choices) == 0);
+    CHECK(recomp_doa3_parse_skins("men", choices) == 8);
+    CHECK(choices[0].doax_character == 5u && choices[0].doa3_character == 4u);
+    CHECK(choices[7].doax_character == 20u && choices[7].doa3_character == 19u);
 }
 
 static void test_bend(void)

@@ -12,7 +12,12 @@ The research behind it is in [`doa3-costumes-research.md`](doa3-costumes-researc
 
 | Setting | Meaning |
 |---|---|
-| `RECOMP_DOA3_SKINS` | Who wears what: `girl=xyzNN` entries split by commas, for example `kasumi=kas00,leifang=lei00,partner=ryu00`. `1` means `kasumi=kas00`. Unset or `0` turns the feature off. |
+| `RECOMP_DOA3_SKINS` | Who wears what: `girl=xyzNN` entries split by commas, for example `kasumi=kas00,leifang=lei00,partner=ryu00`. `1` means `kasumi=kas00`. `men` puts the male cast over the girls: Hayabusa
+(`ryu00`) over Kasumi, Zack (`zac00`) over Hitomi, Bass (`bas00`) over
+Tina, Jann Lee (`jan00`) over Lei Fang, Leon (`sam00`) over Christie,
+Bayman (`bay00`) over Helena, Hayate (`nin00`) over Ayane and Brad Wong
+(`sui00`) over Lisa. Only Kasumi's, Hitomi's, Helena's and Lei Fang's
+numbers have been seen in a match so far. Unset or `0` turns the feature off. |
 | `RECOMP_DOA3_ISO` | Path of the player's Dead or Alive 3 disc image (XISO, or a full image with a video partition). The title must be Dead or Alive 3; another disc turns the feature off. |
 | `RECOMP_DOA3_RIG` | Optional placement overrides for tuning, `bone=doax/ax,ay,az/x,y,z` entries split by `;` (see below). |
 | `RECOMP_DOA3_BEND` | `0` draws joint pieces rigid on their first bone, as the first prototype did. On by default. |
