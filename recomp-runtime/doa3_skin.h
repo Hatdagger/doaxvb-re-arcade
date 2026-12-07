@@ -98,6 +98,27 @@ bool recomp_doa3_parse_placements(const char *text, RecompDoa3Placement placemen
 /* Row-vector world matrix of a DOA3 bone: placement times the DOAXVB bone. */
 void recomp_doa3_place(const RecompDoa3Placement *placement, const float doax[16], float out[16]);
 
+/* Joint pieces bend between two bones. `rigid` is the piece's world matrix
+   on its first bone, `doax_a` and `doax_b` the two DOAXVB bones under it and
+   `pivot` the world point they turn about (bone b's origin). Writes the
+   piece's world matrix as if it were carried by bone b instead: its rest
+   relation to bone a is kept, because DOAXVB's bind rig only translates.
+   False, with `out` unchanged, for a degenerate bone. */
+bool recomp_doa3_joint_world(const float rigid[16], const float doax_a[16], const float doax_b[16],
+    const float pivot[3], float out[16]);
+
+/* Bends `count` 32-byte vertices (position, normal, UV) into world space:
+   each vertex blends from `world_a` to `world_b` by a smoothstep along
+   `axis` (in the piece's own frame, pointing toward bone b) over the
+   piece's own extent. Normals are blended and renormalized; UVs are copied.
+   False, with `out` unchanged, when the axis or the extent is degenerate. */
+bool recomp_doa3_bend(const uint8_t *vertices, uint32_t count, const float world_a[16],
+    const float world_b[16], const float axis[3], uint8_t *out);
+
+/* `world` (row vectors) expressed in a matrix's own frame: the local
+   direction that `m` carries to `world`. Rows may be scaled. */
+bool recomp_doa3_local_direction(const float m[16], const float world[3], float out[3]);
+
 /* A skin choice: DOAXVB character number (or RECOMP_DOA3_SLOT_CHOICE with
    a player slot 0..3) and the DOA3 character and costume to wear. */
 enum { RECOMP_DOA3_SLOT_CHOICE = 0x80u };

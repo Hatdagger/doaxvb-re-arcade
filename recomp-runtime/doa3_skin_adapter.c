@@ -1,11 +1,13 @@
 #include "doa3_skin_adapter.h"
 
+#include "d3d_draw_model.h"
 #include "d3d_frame_adapter.h"
 #include "d3d_texture_model.h"
 #include "doa3_skin.h"
 #include "runtime.h"
 
 #include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -56,6 +58,9 @@ typedef struct Skin {
     RecompDoa3Rig rig;
     RecompD3dTextureDesc *textures;
     uint32_t *texture_bytes;
+    /* World-space vertices of each joint piece, bent between its two bones
+       this frame (RECOMP_DOA3_BEND, on by default). */
+    uint8_t *bent[RECOMP_DOA3_MAX_JOINTS];
 } Skin;
 
 static int state = -1; /* -1 unread, 0 off, 1 on */
@@ -64,6 +69,14 @@ static int skin_count;
 static RecompDoa3Placement placements[RECOMP_DOA3_BONES];
 static uint32_t drawn_frame[SLOT_COUNT] = {UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX};
 static RecompD3dPresenterCommand piece;
+static int bend_joints = -1;  /* RECOMP_DOA3_BEND: 0 draws joint pieces rigid. */
+static int light_pieces = -1; /* RECOMP_DOA3_LIGHT: 0 draws pieces unlit. */
+
+static bool setting_on(const char *name)
+{
+    const char *value = getenv(name);
+    return value == NULL || strcmp(value, "0") != 0;
+}
 
 static int64_t seek_read(FILE *file, uint64_t offset, void *buffer, size_t size)
 {
@@ -255,6 +268,11 @@ static bool load_skin(FILE *file, const uint8_t *xbe, size_t xbe_size, uint64_t 
         if (skin->rig.eyes[i] != RECOMP_DOA3_NO_OBJECT && skin->rig.eyes[i] >= skin->model.object_count)
             skin->rig.eyes[i] = RECOMP_DOA3_NO_OBJECT;
     }
+    for (uint32_t j = 0u; j < skin->rig.joint_count; ++j) {
+        uint32_t object = skin->rig.joints[j].object;
+        if (object < skin->model.object_count && skin->model.objects[object].vertex_count != 0u)
+            skin->bent[j] = malloc((size_t)skin->model.objects[object].vertex_count * RECOMP_DOA3_VERTEX_STRIDE);
+    }
     fprintf(stderr, "recomp doa3 skins: %s %u wears DOA3 character %u costume %u "
         "(%u objects, %u textures, %u joints)\n",
         (choice->doax_character & RECOMP_DOA3_SLOT_CHOICE) ? "slot" : "character",
@@ -272,6 +290,9 @@ static void load(void)
     RecompDoa3SkinChoice choices[RECOMP_DOA3_MAX_CHOICES];
     Volume volume = {0};
     uint64_t xbe_offset, afs_offset;
+
+    bend_joints = setting_on("RECOMP_DOA3_BEND");
+    light_pieces = setting_on("RECOMP_DOA3_LIGHT");
     uint32_t xbe_size, afs_size, title = 0u, certificate, base;
     uint8_t *xbe = NULL;
 
@@ -323,16 +344,23 @@ static void multiply(const float a[16], const float b[16], float out[16])
     }
 }
 
-static void submit_object(const Skin *skin, uint32_t skin_index, uint32_t object_index, const float world[16])
+/* `vertices` replaces the model's own (bent joint pieces, already in world
+   space with an identity `world`); NULL draws the model's. */
+static void submit_object(const Skin *skin, uint32_t skin_index, uint32_t object_index, const float world[16],
+    const uint8_t *vertices)
 {
     const RecompDoa3Object *object = &skin->model.objects[object_index];
     RecompD3dPresenterDrawCommand *draw = &piece.data.draw;
 
     draw->vertex_count = object->vertex_count;
-    draw->vertex_bytes = skin->model_bytes + object->vertex_offset;
+    draw->vertex_bytes = vertices != NULL ? vertices : skin->model_bytes + object->vertex_offset;
     draw->vertex_address = FAKE_VERTEX_BASE + skin_index * 0x100000u + object_index * 0x1000u;
     memcpy(draw->world[0], world, 64u);
     multiply(world, draw->view_projection, draw->transform);
+    if (draw->directional.enabled) {
+        memcpy(draw->directional.world_transforms[0], world, 64u);
+        if (!recomp_d3d_normal_transform(world, draw->directional.normal_transforms[0])) return;
+    }
     for (uint32_t s = 0u; s < object->subset_count; ++s) {
         const RecompDoa3Subset *subset = &object->subsets[s];
         uint32_t texture = subset->texture;
@@ -357,6 +385,40 @@ static void submit_object(const Skin *skin, uint32_t skin_index, uint32_t object
         draw->depth.alpha_ref = 0x60u;
         RecompD3dPresenterError error = recomp_d3d_presenter_submit(recomp_d3d_frame_adapter_presenter(), &piece);
         recomp_d3d_frame_adapter_exit_if_closed(error);
+    }
+}
+
+/* Light the pieces as the girl's own draw is lit when the game lights it
+   with fixed-function lights; otherwise one light from the sun's direction
+   over an ambient floor, so the pieces are not flat. The per-piece world
+   and normal matrices are filled in by submit_object. */
+static void light_like(const RecompD3dPresenterDrawCommand *template_draw, RecompD3dDirectionalLighting *out)
+{
+    const float *sun = template_draw->sun;
+    float length;
+
+    memset(out, 0, sizeof *out);
+    if (template_draw->directional.enabled && template_draw->directional.count > 0u) {
+        *out = template_draw->directional;
+        for (uint32_t c = 0u; c < 4u; ++c) out->material_diffuse[c] = 1.0f;
+        out->normalize = true;
+        out->view[3] = 0.0f; /* no specular: DOA3's materials are not read */
+        return;
+    }
+    length = sqrtf(sun[0] * sun[0] + sun[1] * sun[1] + sun[2] * sun[2]);
+    out->enabled = true;
+    out->normalize = true;
+    out->count = 1u;
+    for (uint32_t c = 0u; c < 3u; ++c) {
+        out->ambient_emissive[c] = 0.45f;
+        out->material_diffuse[c] = 1.0f;
+        out->colors[0][c] = 0.7f;
+    }
+    out->material_diffuse[3] = 1.0f;
+    if (sun[3] > 0.5f && length > 1e-6f && isfinite(length)) {
+        for (uint32_t c = 0u; c < 3u; ++c) out->directions[0][c] = sun[c] / length;
+    } else {
+        out->directions[0][1] = 1.0f; /* straight overhead */
     }
 }
 
@@ -388,27 +450,50 @@ static void draw_skin(const Skin *skin, uint32_t skin_index, uint32_t slot,
     draw->fog_z = template_draw->fog_z;
     draw->blend.color_write_mask = 0x0fu;
     draw->plain_texture_material = true;
+    if (light_pieces) light_like(template_draw, &draw->directional);
     draw->address_u = draw->address_v = 1u; /* wrap */
     draw->linear_mip_filter = true;
     draw->target = template_draw->target;
 
     for (uint32_t i = 0u; i < RECOMP_DOA3_BODY_BONES; ++i) {
-        if (skin->rig.primary[i] != RECOMP_DOA3_NO_OBJECT) submit_object(skin, skin_index, skin->rig.primary[i], bones[i]);
+        if (skin->rig.primary[i] != RECOMP_DOA3_NO_OBJECT) submit_object(skin, skin_index, skin->rig.primary[i], bones[i], NULL);
     }
     for (uint32_t i = 0u; i < RECOMP_DOA3_EYE_BONES; ++i) {
         if (skin->rig.eyes[i] != RECOMP_DOA3_NO_OBJECT)
-            submit_object(skin, skin_index, skin->rig.eyes[i], bones[RECOMP_DOA3_BODY_BONES + i]);
+            submit_object(skin, skin_index, skin->rig.eyes[i], bones[RECOMP_DOA3_BODY_BONES + i], NULL);
     }
-    /* Joint pieces sit where the two bones meet, turned with the first. The
-       game bends them per vertex; drawn rigid here. */
+    /* Joint pieces sit where the two bones meet. Each vertex is blended
+       from the first bone to the second along the line between them, the way
+       DOAXVB's own joint pieces follow both bones (docs/body-joints.md);
+       DOA3's own per-vertex rule (0x0004F5B8) is not read yet. With
+       RECOMP_DOA3_BEND=0, or for a degenerate pair, a piece stays rigid on
+       its first bone. */
     for (uint32_t j = 0u; j < skin->rig.joint_count; ++j) {
         const RecompDoa3Joint *joint = &skin->rig.joints[j];
+        const RecompDoa3Object *object;
         float world[16];
         if (joint->object >= skin->model.object_count || joint->bone_a >= RECOMP_DOA3_BODY_BONES) continue;
+        object = &skin->model.objects[joint->object];
         memcpy(world, bones[joint->bone_a], sizeof world);
         if (placements[joint->bone_a].anchor < 32u)
             memcpy(world + 12, bank[placements[joint->bone_a].anchor] + 12, 3u * sizeof(float));
-        submit_object(skin, skin_index, joint->object, world);
+        if (bend_joints && joint->bone_b < RECOMP_DOA3_BODY_BONES && joint->bone_b != joint->bone_a &&
+                skin->bent[j] != NULL) {
+            const float *doax_a = bank[placements[joint->bone_a].doax_bone & 31u];
+            const float *doax_b = bank[placements[joint->bone_b].doax_bone & 31u];
+            const float *pivot = doax_b + 12;
+            const float toward_b[3] = {pivot[0] - doax_a[12], pivot[1] - doax_a[13], pivot[2] - doax_a[14]};
+            static const float identity[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+            float world_b[16], axis[3];
+            if (doax_a != doax_b && recomp_doa3_joint_world(world, doax_a, doax_b, pivot, world_b) &&
+                    recomp_doa3_local_direction(world, toward_b, axis) &&
+                    recomp_doa3_bend(skin->model_bytes + object->vertex_offset, object->vertex_count,
+                        world, world_b, axis, skin->bent[j])) {
+                submit_object(skin, skin_index, joint->object, identity, skin->bent[j]);
+                continue;
+            }
+        }
+        submit_object(skin, skin_index, joint->object, world, NULL);
     }
 }
 

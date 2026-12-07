@@ -15,6 +15,8 @@ The research behind it is in [`doa3-costumes-research.md`](doa3-costumes-researc
 | `RECOMP_DOA3_SKINS` | Who wears what: `girl=xyzNN` entries split by commas, for example `kasumi=kas00,leifang=lei00,partner=ryu00`. `1` means `kasumi=kas00`. Unset or `0` turns the feature off. |
 | `RECOMP_DOA3_ISO` | Path of the player's Dead or Alive 3 disc image (XISO, or a full image with a video partition). The title must be Dead or Alive 3; another disc turns the feature off. |
 | `RECOMP_DOA3_RIG` | Optional placement overrides for tuning, `bone=doax/ax,ay,az/x,y,z` entries split by `;` (see below). |
+| `RECOMP_DOA3_BEND` | `0` draws joint pieces rigid on their first bone, as the first prototype did. On by default. |
+| `RECOMP_DOA3_LIGHT` | `0` draws the pieces unlit. On by default. |
 | `RECOMP_DOA3_TRACE` | Logs the player slots, the first frames' draws and one bone bank, for diagnosis. |
 
 The left side of an entry is a girl's name (`kasumi`, `helena`, `leifang`,
@@ -117,13 +119,20 @@ the origin, in the DOAXVB bone's frame.
 
 ## What the prototype leaves out
 
-- **Joint pieces are rigid.** DOA3 bends them per vertex between two bones
-  (`0x0004F5B8`); here each is drawn on its first bone, at that bone's joint.
-  Sharp bends, such as a crouch, show gaps at knees and elbows.
+- **Joint pieces bend by an approximation.** DOA3 bends them per vertex
+  between two bones (`0x0004F5B8`), which is not read yet. Here each vertex
+  is blended from the first bone to the second by a smoothstep along the
+  line from the first DOAXVB bone's origin to the second's, over the piece's
+  own extent. The second bone keeps the piece's rest relation to the first,
+  which holds because DOAXVB's bind rig only translates. Not yet checked in
+  the game; `RECOMP_DOA3_BEND=0` restores the rigid pieces.
 - **Hair physics.** Kasumi's ponytail strands and similar pieces that DOA3
   drives from section 2 and 3 are not drawn.
 - **Alternate pieces** (other object lists in section 1, such as open hands)
   are not used, and an object's second vertex group is drawn on its bone.
-- **Lighting.** Pieces are drawn unlit (texture only), without the girl's
-  lighting or the sun's shading. Her shadow is still DOAXVB's own shape.
+- **Lighting is approximate.** When the girl's own draw carries
+  fixed-function lights the pieces use the same lights; otherwise one light
+  from the sun's direction over an ambient floor. DOA3's own material colours
+  and specular are not read. Not yet checked in the game; `RECOMP_DOA3_LIGHT=0`
+  draws them unlit. Her shadow is still DOAXVB's own shape.
 - **Face.** DOAXVB's face and hand morphs do not reach the DOA3 head.

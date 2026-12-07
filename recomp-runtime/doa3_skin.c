@@ -1,5 +1,6 @@
 #include "doa3_skin.h"
 
+#include <math.h>
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
@@ -399,6 +400,114 @@ void recomp_doa3_place(const RecompDoa3Placement *placement, const float doax[16
             out[r * 4u + c] = sum;
         }
     }
+}
+
+static bool unit_rows(const float m[16], float out[3][3])
+{
+    for (uint32_t r = 0u; r < 3u; ++r) {
+        float length = sqrtf(m[r * 4u] * m[r * 4u] + m[r * 4u + 1u] * m[r * 4u + 1u] +
+            m[r * 4u + 2u] * m[r * 4u + 2u]);
+        if (!(length > 1e-6f) || !isfinite(length)) return false;
+        for (uint32_t c = 0u; c < 3u; ++c) out[r][c] = m[r * 4u + c] / length;
+    }
+    return true;
+}
+
+bool recomp_doa3_joint_world(const float rigid[16], const float doax_a[16], const float doax_b[16],
+    const float pivot[3], float out[16])
+{
+    float ra[3][3], rb[3][3], q[3][3], result[16];
+
+    if (!unit_rows(doax_a, ra) || !unit_rows(doax_b, rb)) return false;
+    /* Row vectors: v * Ra * Q = v * Rb, so Q = transpose(Ra) * Rb. */
+    for (uint32_t r = 0u; r < 3u; ++r) {
+        for (uint32_t c = 0u; c < 3u; ++c) {
+            q[r][c] = ra[0][r] * rb[0][c] + ra[1][r] * rb[1][c] + ra[2][r] * rb[2][c];
+        }
+    }
+    for (uint32_t r = 0u; r < 3u; ++r) {
+        for (uint32_t c = 0u; c < 3u; ++c) {
+            result[r * 4u + c] = rigid[r * 4u] * q[0][c] + rigid[r * 4u + 1u] * q[1][c] +
+                rigid[r * 4u + 2u] * q[2][c];
+        }
+        result[r * 4u + 3u] = 0.0f;
+    }
+    for (uint32_t c = 0u; c < 3u; ++c) {
+        result[12u + c] = (rigid[12] - pivot[0]) * q[0][c] + (rigid[13] - pivot[1]) * q[1][c] +
+            (rigid[14] - pivot[2]) * q[2][c] + pivot[c];
+    }
+    result[15] = 1.0f;
+    for (uint32_t i = 0u; i < 16u; ++i) {
+        if (!isfinite(result[i])) return false;
+    }
+    memcpy(out, result, sizeof result);
+    return true;
+}
+
+bool recomp_doa3_local_direction(const float m[16], const float world[3], float out[3])
+{
+    float result[3];
+    for (uint32_t r = 0u; r < 3u; ++r) {
+        float length2 = m[r * 4u] * m[r * 4u] + m[r * 4u + 1u] * m[r * 4u + 1u] + m[r * 4u + 2u] * m[r * 4u + 2u];
+        if (!(length2 > 1e-12f) || !isfinite(length2)) return false;
+        result[r] = (world[0] * m[r * 4u] + world[1] * m[r * 4u + 1u] + world[2] * m[r * 4u + 2u]) / length2;
+    }
+    memcpy(out, result, sizeof result);
+    return true;
+}
+
+static void transform_point(const float v[3], const float m[16], float out[3])
+{
+    for (uint32_t c = 0u; c < 3u; ++c) out[c] = v[0] * m[c] + v[1] * m[4u + c] + v[2] * m[8u + c] + m[12u + c];
+}
+
+static void transform_vector(const float v[3], const float m[16], float out[3])
+{
+    for (uint32_t c = 0u; c < 3u; ++c) out[c] = v[0] * m[c] + v[1] * m[4u + c] + v[2] * m[8u + c];
+}
+
+bool recomp_doa3_bend(const uint8_t *vertices, uint32_t count, const float world_a[16],
+    const float world_b[16], const float axis[3], uint8_t *out)
+{
+    float length = sqrtf(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+    float low = INFINITY, high = -INFINITY;
+
+    if (count == 0u || !(length > 1e-6f) || !isfinite(length)) return false;
+    for (uint32_t i = 0u; i < count; ++i) {
+        float p[3], t;
+        memcpy(p, vertices + (size_t)i * RECOMP_DOA3_VERTEX_STRIDE, sizeof p);
+        t = (p[0] * axis[0] + p[1] * axis[1] + p[2] * axis[2]) / length;
+        if (!isfinite(t)) return false;
+        if (t < low) low = t;
+        if (t > high) high = t;
+    }
+    if (!(high - low > 1e-6f)) return false;
+    for (uint32_t i = 0u; i < count; ++i) {
+        const uint8_t *source = vertices + (size_t)i * RECOMP_DOA3_VERTEX_STRIDE;
+        uint8_t *target = out + (size_t)i * RECOMP_DOA3_VERTEX_STRIDE;
+        float p[3], n[3], pa[3], pb[3], na[3], nb[3], position[3], normal[3], t, w, normal_length;
+
+        memcpy(p, source, sizeof p);
+        memcpy(n, source + 12u, sizeof n);
+        t = ((p[0] * axis[0] + p[1] * axis[1] + p[2] * axis[2]) / length - low) / (high - low);
+        w = t * t * (3.0f - 2.0f * t);
+        transform_point(p, world_a, pa);
+        transform_point(p, world_b, pb);
+        transform_vector(n, world_a, na);
+        transform_vector(n, world_b, nb);
+        for (uint32_t c = 0u; c < 3u; ++c) {
+            position[c] = pa[c] + (pb[c] - pa[c]) * w;
+            normal[c] = na[c] + (nb[c] - na[c]) * w;
+        }
+        normal_length = sqrtf(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
+        if (normal_length > 1e-6f) {
+            for (uint32_t c = 0u; c < 3u; ++c) normal[c] /= normal_length;
+        }
+        memcpy(target, position, sizeof position);
+        memcpy(target + 12u, normal, sizeof normal);
+        memcpy(target + 24u, source + 24u, 8u);
+    }
+    return true;
 }
 
 int recomp_doa3_parse_skins(const char *text, RecompDoa3SkinChoice out[RECOMP_DOA3_MAX_CHOICES])

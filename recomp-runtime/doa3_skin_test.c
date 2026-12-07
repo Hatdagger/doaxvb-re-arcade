@@ -197,6 +197,53 @@ static void test_skins(void)
     CHECK(recomp_doa3_parse_skins("", choices) == 0);
 }
 
+static void test_bend(void)
+{
+    /* Bone a is the identity at the origin; bone b turns 90 degrees about
+       z at the pivot (0, 1, 0), as a bent knee. */
+    const float a[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+    const float b[16] = {0,1,0,0, -1,0,0,0, 0,0,1,0, 0,1,0,1};
+    const float pivot[3] = {0.0f, 1.0f, 0.0f};
+    const float axis[3] = {0.0f, 1.0f, 0.0f};
+    float world_b[16], local[3];
+    uint8_t vertices[3 * RECOMP_DOA3_VERTEX_STRIDE] = {0}, bent[sizeof vertices];
+    const float points[3][3] = {{0.0f, 0.5f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 1.5f, 0.0f}};
+    float p[3], n[3];
+
+    CHECK(recomp_doa3_joint_world(a, a, b, pivot, world_b));
+    /* The pivot stays put; a point past it turns with bone b. */
+    CHECK(fabsf(world_b[12] - 1.0f) < 1e-5f && fabsf(world_b[13] - 1.0f) < 1e-5f);
+    for (uint32_t i = 0u; i < 3u; ++i) {
+        const float normal[3] = {1.0f, 0.0f, 0.0f};
+        const float uv[2] = {(float)i, 0.5f};
+        memcpy(vertices + i * RECOMP_DOA3_VERTEX_STRIDE, points[i], 12u);
+        memcpy(vertices + i * RECOMP_DOA3_VERTEX_STRIDE + 12u, normal, 12u);
+        memcpy(vertices + i * RECOMP_DOA3_VERTEX_STRIDE + 24u, uv, 8u);
+    }
+    CHECK(recomp_doa3_bend(vertices, 3u, a, world_b, axis, bent));
+    /* The low end stays on bone a. */
+    memcpy(p, bent, 12u);
+    CHECK(fabsf(p[0]) < 1e-5f && fabsf(p[1] - 0.5f) < 1e-5f);
+    /* The pivot itself does not move. */
+    memcpy(p, bent + RECOMP_DOA3_VERTEX_STRIDE, 12u);
+    CHECK(fabsf(p[0]) < 1e-5f && fabsf(p[1] - 1.0f) < 1e-5f);
+    /* The high end is fully on bone b: half a unit past the pivot along -x. */
+    memcpy(p, bent + 2u * RECOMP_DOA3_VERTEX_STRIDE, 12u);
+    memcpy(n, bent + 2u * RECOMP_DOA3_VERTEX_STRIDE + 12u, 12u);
+    CHECK(fabsf(p[0] + 0.5f) < 1e-5f && fabsf(p[1] - 1.0f) < 1e-5f);
+    CHECK(fabsf(n[1] - 1.0f) < 1e-5f);
+    CHECK(memcmp(bent + 2u * RECOMP_DOA3_VERTEX_STRIDE + 24u, vertices + 2u * RECOMP_DOA3_VERTEX_STRIDE + 24u, 8u) == 0);
+    /* A flat piece along the axis cannot be bent. */
+    CHECK(!recomp_doa3_bend(vertices, 1u, a, world_b, axis, bent));
+    const float zero[3] = {0};
+    CHECK(!recomp_doa3_bend(vertices, 3u, a, world_b, zero, bent));
+    /* Local direction through a scaled, turned matrix: 2 * row 0 = (0, 4, 0). */
+    const float scaled[16] = {0,2,0,0, -2,0,0,0, 0,0,2,0, 5,5,5,1};
+    const float world[3] = {0.0f, 4.0f, 0.0f};
+    CHECK(recomp_doa3_local_direction(scaled, world, local));
+    CHECK(fabsf(local[0] - 2.0f) < 1e-5f && fabsf(local[1]) < 1e-5f);
+}
+
 int main(void)
 {
     test_model();
@@ -204,6 +251,7 @@ int main(void)
     test_companion();
     test_placement();
     test_skins();
+    test_bend();
     if (failures) {
         fprintf(stderr, "%d failures\n", failures);
         return 1;
