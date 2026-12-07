@@ -799,6 +799,8 @@ if(RECOMP_PROGRAM_DIR)
         overlay_text.c
         input_text.c
         unlock_swimsuits.c
+        arcade_model.c
+        arcade_adapter.c
         ui_log.c
         d3d_creation_model.c
         d3d_creation_adapter.c

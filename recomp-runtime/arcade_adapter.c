@@ -1,0 +1,707 @@
+#include "arcade_adapter.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+static int arcade_setting = -1;
+
+bool recomp_arcade_enabled(void)
+{
+    if (arcade_setting < 0) {
+        const char *value = getenv("RECOMP_ARCADE");
+
+        arcade_setting = value != NULL && strcmp(value, "1") == 0;
+    }
+    return arcade_setting != 0;
+}
+
+#ifdef RECOMP_FULL_PROGRAM
+#include "arcade_model.h"
+#include "input_host_win32.h"
+#include "overlay_text.h"
+#include "runtime.h"
+
+#include <stdio.h>
+#include <time.h>
+
+/* Arcade mode drives Exhibition the way CPU Exhibition does
+   (cpu_exhibition.c): it stores the requests the game stores for itself.
+
+   - Title and attract: START reaches the game only with a credit. Once the
+     menus open with a credit, the run starts and the player walks Exhibition's
+     own screens (One Player, character select) as usual.
+   - When character select reaches the court step, the player's girl and
+     swimsuit and their partner's are kept; the opponents and court are the
+     round's, and the menu is ended as character select ends it.
+   - In a match the round's points to win are written once setup has run,
+     while the score is 0-0.
+   - On the results the winner and scores are read and handed to the rules.
+     A win answers the results with Character Select, which returns to the
+     menus, where the next round is cast the same way. A loss holds the
+     results under a CONTINUE countdown; a cleared run or one out of
+     continues holds them for name entry, then answers Quit, which returns
+     to the title.
+
+   Guest addresses are for the verified USA executable; see
+   docs/arcade-mode.md for how each was found. */
+enum {
+    SCENE = 0x005DECE0u,
+    SCENE_MATCH = 0,
+    SCENE_ATTRACT = 2,
+    SCENE_MENU = 3,
+    SCENE_TITLE = 4,
+
+    MENU_SCREEN = 0x009D9D80u,
+    MENU_SCREEN_CHARACTER_SELECT = 4,
+    MENU_LEAVE_FOR_SCREEN = 0x000F2C10u,
+    MENU_EXIT = 0x009D9D9Cu,
+    MENU_EXIT_START = 0x20,
+    MENU_PHASE = 0x009D9DA0u,
+    MENU_PHASE_RUNNING = 1,
+    MENU_CALLBACK = 0x009D9DB4u,
+    MENU_CALLBACK_MAIN = 0x000F3540u,
+    MENU_MODE = 0x009D9E0Cu,
+    MENU_MODE_EXHIBITION = 1,
+    MENU_SETTLE_FRAMES = 60,
+
+    /* Character select's data block: +8 its step, 4 once the court is
+       being chosen. */
+    CHARACTER_SELECT = 0x009DAA48u,
+    CHARACTER_SELECT_STEP = 8,
+    CHARACTER_SELECT_STEP_COURT = 4,
+    CHOICE = 0x009DAA68u,
+    CHOICE_SIZE = 0xB8,
+    CHOICE_GIRL = 1,
+    CHOICE_SWIMSUIT = 4,
+    COURT_CHOICE = 0x009DADD9u,
+    COURTS = 0x002A7A40u,
+    COURT_SIZE = 6,
+    COURT_COUNT = 10,
+    COURT_LOADED = 0x004D92F0u,
+    COURT_VIEW = 0x004D56E4u,
+
+    SLOT_COUNT = 4,
+    HUMAN = 0x005DECE4u,
+    PLAYER = 0x004D6FF0u,
+    PLAYER_SIZE = 0xBC,
+    PLAYER_CPU = 0,
+    PLAYER_PRESENT = 5,
+
+    /* The match: points to win and the cap set by match setup (0x99580),
+       each team's score, and a byte per team set when it wins
+       (0x9A4D0, checked by 0x9B8B0). */
+    MATCH_POINTS = 0x004D9504u,
+    MATCH_CAP = 0x004D9505u,
+    TEAM_SCORE = 0x004D94FEu,
+    TEAM_WON = 0x004D94FCu,
+
+    RESULTS_OPEN = 0x005D89ECu,
+    RESULTS_WAIT = 0x005D89C4u,
+    RESULTS_CHOICE = 0x005D8978u,
+    RESULTS_CHARACTER_SELECT = 2,
+    RESULTS_QUIT = 3,
+    MATCH_OVER = 0x004D6FC8u,
+    RESULTS_SHOW_FRAMES = 300,
+    RESULTS_HOLD = 600,
+
+    ITEM_TABLE = 0x003003E8u,
+    ITEM_SIZE = 28,
+    ITEM_WEAR_MASK = 16,
+    ITEM_TYPE_SWIMSUIT = 2,
+    /* Exhibition's ownership table and per-girl counts, as in
+       unlock_swimsuits.c. */
+    GALLERY = 0x009DAE08u,
+    GALLERY_COUNTS = 0x009DB3C8u,
+    HAD = 1,
+    IN_COLLECTION = 2,
+
+    BUTTON_UP = 0x0001,
+    BUTTON_DOWN = 0x0002,
+    BUTTON_START = 0x0010,
+    ANALOG_A = 0,
+    ANALOG_B = 1,
+    ANALOG_PRESSED = 0x80,
+    PORTS = 4,
+    FPS = 60,
+
+    /* The vacation's win bonus (0x9BD60), used as the arcade score. */
+    PRIZE_SHUTOUT = 150000,
+    PRIZE_STEP = 10000,
+    PRIZE_BASE_STEPS = 3
+};
+
+static const uint32_t MENU_NONE = 0xFFFFFFFFu;
+
+static uint8_t mem8(uint32_t address) { return *recomp_memory(address, 1u); }
+
+/* ---- State ---------------------------------------------------------------- */
+
+static bool ready, unsupported;
+static ArcadeConfig config;
+static ArcadeCoins coins;
+static ArcadeRun run;
+static ArcadeProgress progress;
+static ArcadeSuitCatalog catalog;
+static uint32_t frames, random_state;
+
+/* The team kept from character select: slot, swimsuit of the girl and the
+   partner. */
+static uint8_t player_slot;
+static uint16_t player_suit, partner_suit;
+
+static bool match_asked;   /* the menu was asked to start a round */
+static unsigned menu_frames;
+static bool result_taken;  /* this match's result went to the rules */
+static unsigned results_frames;
+static uint32_t answer;    /* results choice to store once the wait ends */
+static bool answered;      /* this match's results have been answered */
+
+/* ---- Input ---------------------------------------------------------------- */
+
+typedef enum Hide { HIDE_NONE, HIDE_START, HIDE_ALL } Hide;
+
+static RecompInputSampleSource inner;
+static Hide hide;
+static uint16_t raw_buttons[PORTS], last_buttons[PORTS];
+static bool raw_a[PORTS], raw_b[PORTS], last_a[PORTS], last_b[PORTS];
+
+void recomp_arcade_set_source(RecompInputSampleSource source)
+{
+    inner = source;
+}
+
+bool recomp_arcade_sample(uint32_t port, RecompInputGamepad *gamepad)
+{
+    const bool present = inner != NULL && inner(port, gamepad);
+
+    if (port >= PORTS) {
+        return present;
+    }
+    if (!present) {
+        raw_buttons[port] = 0;
+        raw_a[port] = raw_b[port] = false;
+        return false;
+    }
+    raw_buttons[port] = gamepad->buttons;
+    raw_a[port] = gamepad->analog_buttons[ANALOG_A] >= ANALOG_PRESSED;
+    raw_b[port] = gamepad->analog_buttons[ANALOG_B] >= ANALOG_PRESSED;
+    if (hide == HIDE_ALL) {
+        const RecompInputGamepad idle = {0};
+
+        *gamepad = idle;
+    } else if (hide == HIDE_START) {
+        gamepad->buttons &= (uint16_t)~BUTTON_START;
+    }
+    return true;
+}
+
+/* Buttons newly pressed on any port since the last frame. */
+static uint16_t pressed_buttons;
+static bool pressed_a, pressed_b;
+
+static void read_edges(void)
+{
+    pressed_buttons = 0;
+    pressed_a = pressed_b = false;
+    for (unsigned port = 0; port < PORTS; ++port) {
+        pressed_buttons |= (uint16_t)(raw_buttons[port] & ~last_buttons[port]);
+        pressed_a |= raw_a[port] && !last_a[port];
+        pressed_b |= raw_b[port] && !last_b[port];
+        last_buttons[port] = raw_buttons[port];
+        last_a[port] = raw_a[port];
+        last_b[port] = raw_b[port];
+    }
+}
+
+/* ---- The arcade file ------------------------------------------------------ */
+
+static const char *file_path(void)
+{
+    const char *value = getenv("RECOMP_ARCADE_FILE");
+
+    return value != NULL && value[0] != '\0' ? value : "private/arcade.dat";
+}
+
+static void load_progress(void)
+{
+    const size_t size = arcade_progress_size();
+    uint8_t *bytes = malloc(size + 1u);
+    FILE *file = fopen(file_path(), "rb");
+    size_t got = 0;
+
+    memset(&progress, 0, sizeof progress);
+    if (file != NULL && bytes != NULL) {
+        got = fread(bytes, 1u, size + 1u, file);
+        if (!arcade_progress_read(&progress, bytes, got)) {
+            fprintf(stderr, "[arcade] %s is not a valid arcade file; starting fresh\n", file_path());
+        }
+    }
+    if (file != NULL) fclose(file);
+    free(bytes);
+    coins.total_coins = progress.total_coins;
+}
+
+static void save_progress(void)
+{
+    const size_t size = arcade_progress_size();
+    uint8_t *bytes = malloc(size);
+    char temporary[512];
+    FILE *file;
+
+    if (bytes == NULL) return;
+    progress.total_coins = coins.total_coins;
+    arcade_progress_write(&progress, bytes);
+    snprintf(temporary, sizeof temporary, "%s.tmp", file_path());
+    file = fopen(temporary, "wb");
+    if (file != NULL) {
+        const bool written = fwrite(bytes, 1u, size, file) == size;
+
+        if (fclose(file) == 0 && written) {
+            remove(file_path());
+            if (rename(temporary, file_path()) != 0) {
+                fprintf(stderr, "[arcade] could not save %s\n", file_path());
+            }
+        }
+    }
+    free(bytes);
+}
+
+/* ---- Setup ---------------------------------------------------------------- */
+
+static uint32_t random_next(void)
+{
+    random_state ^= random_state << 13;
+    random_state ^= random_state >> 17;
+    random_state ^= random_state << 5;
+    return random_state;
+}
+
+/* Reads each swimsuit's wear mask; false, leaving arcade mode off, when
+   the image does not look as expected. */
+static bool prepare(void)
+{
+    if (ready || unsupported) {
+        return ready;
+    }
+    for (uint16_t id = 1u; id < ARCADE_SUIT_END; ++id) {
+        const uint32_t item = *recomp_memory_u32(ITEM_TABLE + id * 4u);
+        const uint8_t *source = item != 0u ? recomp_memory(item, ITEM_SIZE) : NULL;
+        uint16_t mask;
+
+        if (source == NULL || source[0] != ITEM_TYPE_SWIMSUIT || source[1] != 0u) {
+            fprintf(stderr, "[arcade] item %u is not a swimsuit; arcade mode disabled\n", id);
+            unsupported = true;
+            return false;
+        }
+        memcpy(&mask, source + ITEM_WEAR_MASK, sizeof mask);
+        catalog.wear[id] = (uint8_t)mask;
+    }
+    arcade_config_default(&config);
+    arcade_run_reset(&run);
+    load_progress();
+    random_state = (uint32_t)time(NULL) | 1u;
+    ready = true;
+    return true;
+}
+
+/* Exhibition offers each girl what the arcade file says she owns, on top
+   of what the saves give her. */
+static void merge_wardrobe(void)
+{
+    uint16_t counts[ARCADE_GIRLS] = {0};
+
+    for (uint16_t id = 1u; id < ARCADE_SUIT_END; ++id) {
+        uint16_t *word = recomp_memory_u16(GALLERY + id * 2u);
+
+        for (unsigned girl = 0; girl < ARCADE_GIRLS; ++girl) {
+            if ((progress.wardrobe.owned[id] >> girl) & 1u) {
+                *word |= (uint16_t)((HAD | IN_COLLECTION) << (girl * 2u));
+            }
+            counts[girl] += (*word >> (girl * 2u)) & HAD;
+        }
+    }
+    memcpy(recomp_memory(GALLERY_COUNTS, sizeof counts), counts, sizeof counts);
+}
+
+/* ---- Rounds ----------------------------------------------------------------- */
+
+/* A swimsuit the girl can wear, chosen evenly. */
+static uint16_t random_swimsuit(unsigned girl)
+{
+    uint16_t wearable[ARCADE_SUIT_END];
+    unsigned count = 0;
+
+    for (uint16_t id = 1u; id < ARCADE_SUIT_END; ++id) {
+        if ((catalog.wear[id] >> girl) & 1u) {
+            wearable[count++] = id;
+        }
+    }
+    return count != 0u ? wearable[random_next() % count] : 1u;
+}
+
+static void set_choice(unsigned slot, uint8_t girl, uint16_t suit)
+{
+    uint8_t *choice = recomp_memory(CHOICE + slot * CHOICE_SIZE, CHOICE_SIZE);
+    uint8_t *player = recomp_memory(PLAYER + slot * PLAYER_SIZE, PLAYER_SIZE);
+
+    choice[CHOICE_GIRL] = girl;
+    memcpy(choice + CHOICE_SWIMSUIT, &suit, sizeof suit);
+    player[PLAYER_PRESENT] = 1u;
+    player[PLAYER_CPU] = mem8(HUMAN + slot) == 0u;
+}
+
+/* The player's team as picked, two new opponents in random swimsuits, and
+   a random court. */
+static void cast_round(void)
+{
+    const unsigned court = random_next() % COURT_COUNT;
+    const unsigned partner_slot = player_slot ^ 2u;
+    const unsigned opponent = (player_slot & 1u) ^ 1u;
+    uint8_t taken = (uint8_t)((1u << run.girl) | (1u << run.partner));
+
+    set_choice(player_slot, run.girl, player_suit);
+    set_choice(partner_slot, run.partner, partner_suit);
+    for (unsigned n = 0; n < 2; ++n) {
+        uint8_t girl;
+
+        do {
+            girl = (uint8_t)(random_next() % ARCADE_GIRLS);
+        } while ((taken >> girl) & 1u);
+        taken |= (uint8_t)(1u << girl);
+        set_choice(opponent + n * 2u, girl, random_swimsuit(girl));
+    }
+    *recomp_memory(COURT_CHOICE, 1u) = (uint8_t)court;
+    *recomp_memory(COURT_LOADED + mem8(COURT_VIEW), 1u) = mem8(COURTS + court * COURT_SIZE);
+}
+
+/* Ends the menu as a confirmed character select does; see
+   cpu_exhibition.c. */
+static bool leave_menu(void)
+{
+    const RecompRegisters registers = recomp_runtime.registers;
+    RecompFpuContext fpu;
+    bool called;
+
+    recomp_fpu_context_save(&fpu);
+    *recomp_memory_u32(MENU_MODE) = MENU_MODE_EXHIBITION;
+    *recomp_memory_u32(MENU_EXIT) = MENU_EXIT_START;
+    recomp_runtime.registers.esp -= 8u;
+    *recomp_memory_u32(recomp_runtime.registers.esp) = 0u;
+    *recomp_memory_u32(recomp_runtime.registers.esp + 4u) = MENU_NONE;
+    called = recomp_dispatch(MENU_LEAVE_FOR_SCREEN);
+    recomp_runtime.registers = registers;
+    recomp_fpu_context_restore(&fpu);
+    return called;
+}
+
+static bool menu_idle(void)
+{
+    return *recomp_memory_u32(MENU_CALLBACK) == MENU_CALLBACK_MAIN &&
+           *recomp_memory_u32(MENU_PHASE) == MENU_PHASE_RUNNING &&
+           *recomp_memory_u32(MENU_EXIT) == MENU_NONE;
+}
+
+static void start_round(void)
+{
+    result_taken = false;
+    answered = false;
+    answer = 0u;
+    cast_round();
+    if (!leave_menu()) {
+        fprintf(stderr, "[arcade] could not leave the menu; arcade mode disabled\n");
+        unsupported = true;
+        ready = false;
+        return;
+    }
+    match_asked = true;
+    menu_frames = 0;
+}
+
+/* Character select is on its court step with the player's team picked. */
+static void take_team(void)
+{
+    const uint8_t *choice;
+    uint8_t partner;
+
+    player_slot = 0;
+    for (unsigned slot = 0; slot < SLOT_COUNT; ++slot) {
+        if (mem8(HUMAN + slot) != 0u) {
+            player_slot = (uint8_t)slot;
+            break;
+        }
+    }
+    choice = recomp_memory(CHOICE + player_slot * CHOICE_SIZE, CHOICE_SIZE);
+    memcpy(&player_suit, choice + CHOICE_SWIMSUIT, sizeof player_suit);
+    partner = mem8(CHOICE + (player_slot ^ 2u) * CHOICE_SIZE + CHOICE_GIRL);
+    memcpy(&partner_suit, recomp_memory(CHOICE + (player_slot ^ 2u) * CHOICE_SIZE + CHOICE_SWIMSUIT, 2u),
+           sizeof partner_suit);
+    arcade_run_team(&run, choice[CHOICE_GIRL], partner);
+}
+
+/* The round's points to win, written while the score is 0-0 so it lands
+   after match setup has written the court's own. */
+static void set_points(void)
+{
+    const ArcadeRoundSetup *setup = arcade_run_round(&run, &config);
+
+    if (mem8(TEAM_SCORE) == 0u && mem8(TEAM_SCORE + 1u) == 0u) {
+        *recomp_memory(MATCH_POINTS, 1u) = setup->points_to_win;
+        *recomp_memory(MATCH_CAP, 1u) = (uint8_t)(setup->points_to_win + 3u);
+    }
+}
+
+/* The vacation's win bonus for the winner's scores. */
+static uint32_t prize(uint8_t winner, uint8_t loser)
+{
+    unsigned margin = (unsigned)(winner - loser);
+
+    if (loser == 0u) {
+        return PRIZE_SHUTOUT;
+    }
+    if (winner > mem8(MATCH_POINTS)) {
+        margin = 1u; /* a deuce game */
+    }
+    return (margin + PRIZE_BASE_STEPS) * PRIZE_STEP;
+}
+
+static void take_result(void)
+{
+    const unsigned team = player_slot & 1u;
+    const uint8_t ours = mem8(TEAM_SCORE + team), theirs = mem8(TEAM_SCORE + (team ^ 1u));
+    ArcadeMatchResult result;
+
+    result.won = mem8(TEAM_WON + team) != 0u;
+    result.prize = result.won ? prize(ours, theirs) : 0u;
+    arcade_run_match_over(&run, &config, &result, &progress.wardrobe, &catalog, random_next(), FPS);
+    result_taken = true;
+    results_frames = 0;
+    fprintf(stderr, "[arcade] round %u %s %u-%u, prize %u, score %u\n", (unsigned)run.round + (result.won ? 0u : 1u),
+            result.won ? "won" : "lost", ours, theirs, (unsigned)result.prize, (unsigned)run.score);
+    if (run.state == ARCADE_ENDING) {
+        /* The ending movie is not started yet (docs/arcade-mode.md); the
+           run's suits are shared and name entry follows at once. */
+        ++progress.total_clears;
+        arcade_run_ending_done(&run, &progress.wardrobe, &catalog);
+    }
+    save_progress();
+}
+
+/* Keeps the results up while arcade mode uses them. */
+static void hold_results(void)
+{
+    if (!answered && (int32_t)*recomp_memory_u32(RESULTS_WAIT) < RESULTS_HOLD / 2) {
+        *recomp_memory_u32(RESULTS_WAIT) = RESULTS_HOLD;
+    }
+}
+
+/* Ends the results' wait; the choice is stored once the game has stored its
+   own empty one (see cpu_exhibition.c). */
+static void answer_results(uint32_t choice)
+{
+    answer = choice;
+    answered = true;
+    *recomp_memory_u32(RESULTS_WAIT) = 0u;
+}
+
+static void store_answer(void)
+{
+    if (answer != 0u && mem8(MATCH_OVER) == 1u && *recomp_memory_u32(RESULTS_OPEN) == 0u) {
+        *recomp_memory_u32(RESULTS_CHOICE) = answer;
+        answer = 0u;
+    }
+}
+
+/* ---- Overlay ---------------------------------------------------------------- */
+
+static const char *girl_name(uint8_t girl)
+{
+    /* Inventory order, as the wear masks use it. Unverified: check against
+       the game's own character table at 0x2A7B00. */
+    static const char *const names[ARCADE_GIRLS] = {
+        "Kasumi", "Tina", "Christie", "Helena", "Hitomi", "Lisa", "Leifang", "Ayane"};
+
+    return girl < ARCADE_GIRLS ? names[girl] : "-";
+}
+
+static void show(uint8_t scene)
+{
+    RecompOverlayText text;
+    const ArcadeRoundSetup *setup = arcade_run_round(&run, &config);
+
+    recomp_overlay_clear(&text);
+    switch (run.state) {
+    case ARCADE_ATTRACT:
+        recomp_overlay_set_title(&text, arcade_has_credit(&coins, &config) ? "PRESS START" : "INSERT COIN");
+        recomp_overlay_add_line(&text, config.free_play ? "FREE PLAY" : "CREDITS %u", (unsigned)coins.credits);
+        for (unsigned i = 0; i < progress.scores.count && i < 5u; ++i) {
+            const ArcadeHighScore *entry = &progress.scores.entry[i];
+
+            recomp_overlay_add_line(&text, "%u. %-3s %9u  %s & %s", i + 1u, entry->name, (unsigned)entry->score,
+                                    girl_name(entry->girl), girl_name(entry->partner));
+        }
+        break;
+    case ARCADE_SELECT:
+        recomp_overlay_set_hint(&text, "EXHIBITION, ONE PLAYER: pick your girl, swimsuit and partner");
+        break;
+    case ARCADE_MATCH:
+        if (scene == SCENE_MATCH && !result_taken) {
+            recomp_overlay_set_hint(&text, "");
+            recomp_overlay_add_line(&text, "ROUND %u/%u  TO %u  SCORE %u", run.round + 1u, (unsigned)ARCADE_ROUNDS,
+                                    setup->points_to_win, (unsigned)run.score);
+        } else {
+            recomp_overlay_set_title(&text, run.round < ARCADE_ROUNDS ? "NEXT ROUND" : "");
+            recomp_overlay_add_line(&text, "ROUND %u/%u  SCORE %u", run.round + 1u, (unsigned)ARCADE_ROUNDS,
+                                    (unsigned)run.score);
+        }
+        break;
+    case ARCADE_CONTINUE:
+        recomp_overlay_set_title(&text, "CONTINUE?");
+        recomp_overlay_add_line(&text, "%u", (unsigned)((run.continue_frames_left + FPS - 1u) / FPS));
+        recomp_overlay_add_line(&text, config.free_play ? "FREE PLAY" : "CREDITS %u", (unsigned)coins.credits);
+        recomp_overlay_set_hint(&text, arcade_has_credit(&coins, &config) ? "PRESS START" : "INSERT COIN");
+        break;
+    case ARCADE_NAME_ENTRY: {
+        const int rank = arcade_high_score_rank(&progress.scores, run.score);
+
+        recomp_overlay_set_title(&text, arcade_run_cleared(&run) >= ARCADE_ROUNDS ? "ALL ROUNDS CLEARED" : "GAME OVER");
+        recomp_overlay_add_line(&text, "SCORE %u  ROUNDS %u", (unsigned)run.score, (unsigned)arcade_run_cleared(&run));
+        if (rank >= 0) {
+            recomp_overlay_add_line(&text, "RANK %d  ENTER YOUR NAME", rank + 1);
+            recomp_overlay_add_line(&text, "%c%c%c", run.name.name[0], run.name.name[1], run.name.name[2]);
+            recomp_overlay_add_line(&text, "%*s^", run.name.cursor, "");
+            recomp_overlay_set_hint(&text, "UP/DOWN letter  A next  B back");
+        }
+        break;
+    }
+    default:
+        break;
+    }
+    recomp_overlay_publish(&text);
+}
+
+/* ---- Frame -------------------------------------------------------------------- */
+
+static void name_entry(void)
+{
+    if (arcade_high_score_rank(&progress.scores, run.score) < 0) {
+        /* Not a high score: show it for a while, then end the run. */
+        if (++results_frames >= RESULTS_SHOW_FRAMES) {
+            run.name.done = true;
+        }
+    } else {
+        if (pressed_buttons & BUTTON_UP) arcade_name_input(&run.name, ARCADE_NAME_UP);
+        if (pressed_buttons & BUTTON_DOWN) arcade_name_input(&run.name, ARCADE_NAME_DOWN);
+        if (pressed_a || (pressed_buttons & BUTTON_START)) arcade_name_input(&run.name, ARCADE_NAME_CONFIRM);
+        if (pressed_b) arcade_name_input(&run.name, ARCADE_NAME_BACK);
+    }
+    if (run.name.done && !answered) {
+        const int rank = arcade_run_finish(&run, &progress.scores);
+
+        fprintf(stderr, "[arcade] run over, rank %d\n", rank);
+        save_progress();
+        answer_results(RESULTS_QUIT);
+    }
+}
+
+void recomp_arcade_frame(void)
+{
+    uint8_t scene;
+
+    if (!recomp_arcade_enabled() || !prepare()) {
+        hide = HIDE_NONE;
+        return;
+    }
+    ++frames;
+    read_edges();
+    scene = mem8(SCENE);
+    if (arcade_coin_sample(&coins, &config, recomp_input_host_key(RECOMP_INPUT_HOST_KEY_COIN),
+                           frames * (1000u / FPS))) {
+        save_progress();
+    }
+    merge_wardrobe();
+    store_answer();
+    menu_frames = scene == SCENE_MENU ? menu_frames + 1u : 0u;
+
+    switch (run.state) {
+    case ARCADE_ATTRACT:
+        hide = arcade_has_credit(&coins, &config) ? HIDE_NONE : HIDE_START;
+        if (scene == SCENE_MENU) {
+            if (arcade_run_start(&run, &coins, &config)) {
+                ++progress.total_runs;
+                save_progress();
+            } else {
+                hide = HIDE_ALL; /* in the menus without a credit: wait for a coin */
+            }
+        }
+        break;
+    case ARCADE_SELECT:
+        hide = HIDE_NONE;
+        if (scene == SCENE_MENU && mem8(MENU_SCREEN) == MENU_SCREEN_CHARACTER_SELECT &&
+            mem8(CHARACTER_SELECT + CHARACTER_SELECT_STEP) == CHARACTER_SELECT_STEP_COURT && menu_idle()) {
+            take_team();
+            start_round();
+        } else if (scene == SCENE_TITLE) {
+            arcade_run_reset(&run); /* backed out to the title: the credit is spent */
+        }
+        break;
+    case ARCADE_MATCH:
+        if (scene == SCENE_MENU) {
+            hide = HIDE_ALL;
+            result_taken = false;
+            answered = false;
+            if (!match_asked && menu_frames >= MENU_SETTLE_FRAMES && menu_idle()) {
+                start_round();
+            }
+        } else if (scene == SCENE_MATCH) {
+            match_asked = false;
+            if (!result_taken) {
+                hide = HIDE_NONE;
+                set_points();
+                if (*recomp_memory_u32(RESULTS_OPEN) != 0u && mem8(MATCH_OVER) == 0u &&
+                    (mem8(TEAM_WON) != 0u || mem8(TEAM_WON + 1u) != 0u)) {
+                    hide = HIDE_ALL;
+                    take_result();
+                }
+            } else if (run.state == ARCADE_MATCH) {
+                /* Won: show the results, then on to the next round. */
+                hide = HIDE_ALL;
+                if (!answered && ++results_frames >= RESULTS_SHOW_FRAMES) {
+                    answer_results(RESULTS_CHARACTER_SELECT);
+                } else {
+                    hold_results();
+                }
+            }
+        }
+        break;
+    case ARCADE_CONTINUE:
+        hide = HIDE_ALL;
+        hold_results();
+        if (!answered) {
+            arcade_run_continue_frame(&run, &coins, &config, (pressed_buttons & BUTTON_START) != 0u);
+        }
+        if (run.state == ARCADE_MATCH) {
+            answer_results(RESULTS_CHARACTER_SELECT); /* retry the round */
+        }
+        results_frames = 0;
+        break;
+    case ARCADE_NAME_ENTRY:
+        hide = HIDE_ALL;
+        hold_results();
+        name_entry();
+        break;
+    default:
+        hide = HIDE_ALL;
+        break;
+    }
+    show(scene);
+}
+#else
+void recomp_arcade_set_source(RecompInputSampleSource source) { (void)source; }
+bool recomp_arcade_sample(uint32_t port, RecompInputGamepad *gamepad)
+{
+    (void)port;
+    (void)gamepad;
+    return false;
+}
+void recomp_arcade_frame(void) {}
+#endif

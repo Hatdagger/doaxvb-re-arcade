@@ -14,6 +14,7 @@
 #include "save_transaction.h"
 #include "title_idle.h"
 #include "unlock_swimsuits.h"
+#include "arcade_adapter.h"
 #include "xbox_memory_layout.h"
 #include "ui_log.h"
 #include "screenshot.h"
@@ -459,6 +460,7 @@ void recomp_d3d_swap_adapter(void)
 #ifdef RECOMP_FULL_PROGRAM
     recomp_title_idle_frame();
     recomp_unlock_swimsuits_frame();
+    recomp_arcade_frame();
     recomp_ui_log_frame();
     if (recomp_d3d_swap_hook != NULL) recomp_d3d_swap_hook();
     recomp_screenshot_poll_trigger();

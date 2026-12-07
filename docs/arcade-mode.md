@@ -5,10 +5,29 @@ cabinet: a coin buys a credit, and a credit buys a run of 8 Exhibition
 matches against CPU pairs. The run's prize money is its score. A finished or
 abandoned run goes to name entry and a top 10 high score table.
 
-Only the rules exist so far, in `recomp-runtime/arcade_model.c`, tested by
-`arcade_model_test.c` without the game. The adapter that drives the game
-from these rules comes next and needs the guest addresses listed under
-[Open work](#open-work).
+Set `RECOMP_ARCADE=1` before the runner starts to turn it on. The rules
+live in `recomp-runtime/arcade_model.c`, tested by `arcade_model_test.c`
+without the game; `arcade_adapter.c` drives the game from them.
+
+## Playing it (first version)
+
+1. Press **5** to insert a coin, then START on the title screen. Without a
+   credit START does nothing there.
+2. Choose EXHIBITION, ONE PLAYER, and pick your girl, swimsuit and partner,
+   then any opponents: arcade mode replaces the opponents and court each
+   round once character select reaches the court step.
+3. Each round's points to win follow the ladder below; a small overlay shows
+   the round and score.
+4. On a loss, CONTINUE? counts down from 10: insert a coin and press START
+   to retry the round.
+5. When the run ends, enter three letters if the score makes the table (up
+   and down change the letter, A moves on, B goes back).
+
+Progress is kept in `private/arcade.dat` (or `RECOMP_ARCADE_FILE`).
+
+Not done yet: the ending movie, attract pages, the team select without
+Exhibition's own screens, the second player, removing Quit and the
+vacation entry from the menus, the service menu and button mapping.
 
 ## Rules
 
@@ -52,13 +71,34 @@ and clear counters. Its layout is a 4-byte `DXAR` tag, a version, the body
 size, the body and an FNV-1a checksum of the body. A file that fails any
 check is ignored and arcade mode starts fresh.
 
+## Guest contract
+
+Found with CPU Exhibition runs that dumped and watched guest RAM, checked
+against the generated code. Addresses are for the verified USA executable.
+
+| Address | Meaning |
+| --- | --- |
+| `0x4D94FE`, `0x4D94FF` | Team 0 and team 1 score (team = slot & 1); zeroed by match setup `0x99580`, raised in `0x9A450` |
+| `0x4D94FC` + team | Set to 1 when that team wins the match (`0x9A4D0`; match-over check `0x9B8B0`) |
+| `0x4D9518` | Team that won the last rally; the winner once the match is over |
+| `0x4D9502` | Serving team |
+| `0x4D9504`, `0x4D9505` | Points to win and the score cap, set by match setup; any value written after setup is honoured (win by 2, up to the cap) |
+| `0x9DB3D9` | Exhibition's points choice, an index into points `0x2A7A30` (7, 10, 15) and caps `0x2A7A34` (10, 12, 17) |
+| `0x5D89CC`, `0x5D89D0` + team × 8 | Vacation play bonus and win bonus; only paid in vacations (`0x4D6FC0` = 1) to a team with a person |
+| `0x000B4EA0` | Plays a movie, index in eax; table at `0x2C2448`, 8 is the US ending |
+
+Exhibition pays no prize money, so the arcade score uses the vacation's win
+bonus (`0x9BD60`): 150,000 for a shutout, otherwise (margin + 3) × 10,000,
+with a margin of 1 when the game went past the points to win.
+
+The CPU attitude labels (Unwilling, Usual, Confident at `0x32008C`) are not
+used by any code: character select's copy into the match (`0xF3663`) takes
+only the girl and swimsuit, so attitude does not change the CPU's play.
+
 ## Open work
 
-Guest addresses and behavior still to be found on a local build:
-
-- the byte that says which team won a match, and the match's prize money,
-  if Exhibition pays any;
-- the attitude byte in character select's choice records (`0x9DAA68`,
-  `0xB8` bytes each) and the points-to-win setting;
-- how to start the ending movie from outside a vacation;
-- whether slots 2 and 3 accept human input, which co-op needs.
+- The ending movie: call `0xB4EA0` with eax = 8 and check that it returns
+  only when the movie ends.
+- Whether slots 2 and 3 accept human input, which co-op needs.
+- Girl names in the overlay follow an assumed order; check against
+  `0x2A7B00`.

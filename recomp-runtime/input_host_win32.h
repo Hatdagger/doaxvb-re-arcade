@@ -48,6 +48,9 @@ typedef enum RecompInputHostKey {
     RECOMP_INPUT_HOST_KEY_SHIFT,
     RECOMP_INPUT_HOST_KEY_CONTROL,
     RECOMP_INPUT_HOST_KEY_BACKSPACE,
+    /* After Backspace: the free camera ignores keys from Backspace on.
+       5 is the coin key arcade encoders and MAME use. */
+    RECOMP_INPUT_HOST_KEY_COIN,
     RECOMP_INPUT_HOST_KEY_COUNT
 } RecompInputHostKey;
 

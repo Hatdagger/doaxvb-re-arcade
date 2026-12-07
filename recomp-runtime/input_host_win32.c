@@ -305,6 +305,7 @@ bool recomp_input_host_key(RecompInputHostKey key)
         return focused() && (pressed(KEY(VK_LCONTROL, SDL_SCANCODE_LCTRL)) ||
             pressed(KEY(VK_RCONTROL, SDL_SCANCODE_RCTRL)));
     case RECOMP_INPUT_HOST_KEY_BACKSPACE: return focused() && pressed(KEY(VK_BACK, SDL_SCANCODE_BACKSPACE));
+    case RECOMP_INPUT_HOST_KEY_COIN: return focused() && pressed(KEY('5', SDL_SCANCODE_5));
     case RECOMP_INPUT_HOST_KEY_COUNT: break;
     }
     return false;
