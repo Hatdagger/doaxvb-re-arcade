@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "netplay_launch.h"
 
+#include "arcade_adapter.h"
 #include "d3d_frame_adapter.h"
 #include "free_camera_adapter.h"
 #include "input_adapter.h"
@@ -79,10 +80,12 @@ bool sessionSample(std::uint32_t port, RecompInputGamepad *gamepad)
     return recomp_free_camera_sample(port, gamepad);
 }
 
-// Offline runs: the online menu sees each pad first (netplay_menu.cpp).
+// Offline runs: the online menu sees each pad first (netplay_menu.cpp),
+// after arcade mode has hidden what it owns (arcade_adapter.c).
 bool menuSample(std::uint32_t port, RecompInputGamepad *gamepad)
 {
-    const bool present = recomp_free_camera_sample(port, gamepad);
+    const bool present = recomp_arcade_enabled() ? recomp_arcade_sample(port, gamepad)
+                                                 : recomp_free_camera_sample(port, gamepad);
     if (present) recomp_netplay_menu_filter(port, gamepad);
     return present;
 }

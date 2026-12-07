@@ -495,7 +495,9 @@ static void hold_results(void)
 }
 
 /* Ends the results' wait; the choice is stored once the game has stored its
-   own empty one (see cpu_exhibition.c). */
+   own empty one (see cpu_exhibition.c). The results flag at RESULTS_OPEN
+   stays set after the first results of a session, so the wait, not that
+   flag, says when they are over. */
 static void answer_results(uint32_t choice)
 {
     answer = choice;
@@ -505,7 +507,7 @@ static void answer_results(uint32_t choice)
 
 static void store_answer(void)
 {
-    if (answer != 0u && mem8(MATCH_OVER) == 1u && *recomp_memory_u32(RESULTS_OPEN) == 0u) {
+    if (answer != 0u && mem8(MATCH_OVER) == 1u && (int32_t)*recomp_memory_u32(RESULTS_WAIT) <= 0) {
         *recomp_memory_u32(RESULTS_CHOICE) = answer;
         answer = 0u;
     }
@@ -515,10 +517,12 @@ static void store_answer(void)
 
 static const char *girl_name(uint8_t girl)
 {
-    /* Inventory order, as the wear masks use it. Unverified: check against
-       the game's own character table at 0x2A7B00. */
+    /* Inventory order, as the wear masks use it. Character select maps its
+       cursor (Kasumi, Hitomi, Helena, Leifang, Christie, Lisa, Tina, Ayane)
+       to this index through the table at 0x2A7A7C; 0x2A7B00 then gives each
+       index its character id. */
     static const char *const names[ARCADE_GIRLS] = {
-        "Kasumi", "Tina", "Christie", "Helena", "Hitomi", "Lisa", "Leifang", "Ayane"};
+        "Tina", "Kasumi", "Helena", "Leifang", "Ayane", "Hitomi", "Lisa", "Christie"};
 
     return girl < ARCADE_GIRLS ? names[girl] : "-";
 }
@@ -624,7 +628,8 @@ void recomp_arcade_frame(void)
 
     switch (run.state) {
     case ARCADE_ATTRACT:
-        hide = arcade_has_credit(&coins, &config) ? HIDE_NONE : HIDE_START;
+        /* Without a credit A leaves the title as START does, so hide every button. */
+        hide = arcade_has_credit(&coins, &config) ? HIDE_NONE : HIDE_ALL;
         if (scene == SCENE_MENU) {
             if (arcade_run_start(&run, &coins, &config)) {
                 ++progress.total_runs;

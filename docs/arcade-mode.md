@@ -86,19 +86,24 @@ against the generated code. Addresses are for the verified USA executable.
 | `0x9DB3D9` | Exhibition's points choice, an index into points `0x2A7A30` (7, 10, 15) and caps `0x2A7A34` (10, 12, 17) |
 | `0x5D89CC`, `0x5D89D0` + team × 8 | Vacation play bonus and win bonus; only paid in vacations (`0x4D6FC0` = 1) to a team with a person |
 | `0x000B4EA0` | Plays a movie, index in eax; table at `0x2C2448`, 8 is the US ending |
+| `0x2A7A7C` | Character select's cursor (Kasumi, Hitomi, Helena, Leifang, Christie, Lisa, Tina, Ayane) to the girl index its choice records (`+1`) and the wear masks use |
+| `0x2A7B00` | Character id for each girl index: Tina, Kasumi, Helena, Leifang, Ayane, Hitomi, Lisa, Christie |
 
 Exhibition pays no prize money, so the arcade score uses the vacation's win
 bonus (`0x9BD60`): 150,000 for a shutout, otherwise (margin + 3) × 10,000,
 with a margin of 1 when the game went past the points to win.
 
-The CPU attitude labels (Unwilling, Usual, Confident at `0x32008C`) are not
-used by any code: character select's copy into the match (`0xF3663`) takes
-only the girl and swimsuit, so attitude does not change the CPU's play.
+Character select asks an attitude for each CPU girl: a three-item list
+(Unwilling, Usual, Confident; Usual is the default) after each CPU pick,
+seen as UI log lists 1 to 3 in a One Player run. Where the choice is
+stored, and how it reaches the match, is not found yet: the copy into the
+match (`0xF3663`) moves only the girl and swimsuit, and no code points at
+the label strings at `0x32008C` directly.
 
 ## Open work
 
 - The ending movie: call `0xB4EA0` with eax = 8 and check that it returns
   only when the movie ends.
 - Whether slots 2 and 3 accept human input, which co-op needs.
-- Girl names in the overlay follow an assumed order; check against
-  `0x2A7B00`.
+- Where character select stores each CPU girl's attitude, and where it
+  lands in the match.
