@@ -16,11 +16,15 @@
 
 /* Substitute only the API calls used by the backend; this test cannot open an
    audio device. Keep checks active in release builds too. */
-static void check(bool condition)
+#define check(condition) check_at((condition), __LINE__)
+static void check_at(bool condition, int line)
 {
     if (!condition) {
-        std::fprintf(stderr, "FAIL audio output backend\n");
-        std::abort();
+        /* Exit with a failure code instead of abort(): a Debug MSVC abort()
+           opens a modal Abort/Retry/Ignore dialog that stalls ctest. */
+        std::fprintf(stderr, "FAIL audio output backend, line %d\n", line);
+        std::fflush(stderr);
+        std::_Exit(1);
     }
 }
 
