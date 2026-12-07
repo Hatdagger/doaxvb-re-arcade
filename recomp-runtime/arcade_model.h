@@ -137,7 +137,8 @@ typedef struct ArcadeHighScores {
 } ArcadeHighScores;
 
 /* The rank (0 = first) a score would take, or -1 when it would not make the
-   table. Ties rank below the scores already there. */
+   table. Ties rank below the scores already there, and a score of 0 never
+   makes it. */
 int arcade_high_score_rank(const ArcadeHighScores *table, uint32_t score);
 /* Inserts the entry at its rank; returns that rank or -1. */
 int arcade_high_score_insert(ArcadeHighScores *table, const ArcadeHighScore *entry);

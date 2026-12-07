@@ -148,6 +148,8 @@ static int test_high_scores(void)
 
     memset(&table, 0, sizeof table);
     memset(&entry, 0, sizeof entry);
+    CHECK(arcade_high_score_rank(&table, 0) == -1); /* a run that won nothing */
+    CHECK(arcade_high_score_rank(&table, 1) == 0);
     for (unsigned i = 0; i < ARCADE_HIGH_SCORES; ++i) {
         entry.score = 1000u * (i + 1u);
         CHECK(arcade_high_score_insert(&table, &entry) == 0);

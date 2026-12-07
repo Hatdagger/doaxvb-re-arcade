@@ -12,22 +12,29 @@ without the game; `arcade_adapter.c` drives the game from them.
 ## Playing it (first version)
 
 1. Press **5** to insert a coin, then START on the title screen. Without a
-   credit START does nothing there.
-2. Choose EXHIBITION, ONE PLAYER, and pick your girl, swimsuit and partner,
-   then any opponents: arcade mode replaces the opponents and court each
-   round once character select reaches the court step.
+   credit START does nothing there. The logos at boot (the storm and the
+   Team NINJA logo) are skipped, as START skips them.
+2. Arcade mode chooses EXHIBITION and ONE PLAYER itself. On character
+   select, pick your girl and her swimsuit, then your partner, her swimsuit
+   and her attitude. Arcade mode accepts the rest, and each round sets the
+   opponents and the court.
 3. Each round's points to win follow the ladder below; a small overlay shows
    the round and score.
-4. On a loss, CONTINUE? counts down from 10: insert a coin and press START
-   to retry the round.
+4. The results show the score without their Again / Character Select /
+   Quit buttons. A win moves on to the next round. On a loss, CONTINUE?
+   counts down from 10: insert a coin and press START to replay the same
+   match, on the same court against the same opponents in the same
+   swimsuits.
 5. When the run ends, enter three letters if the score makes the table (up
-   and down change the letter, A moves on, B goes back).
+   and down change the letter, A moves on, B goes back). A run that won
+   nothing skips name entry. The game then returns to the title screen and
+   its attract loop.
 
 Progress is kept in `private/arcade.dat` (or `RECOMP_ARCADE_FILE`).
 
-Not done yet: the ending movie, attract pages, the team select without
-Exhibition's own screens, the second player, removing Quit and the
-vacation entry from the menus, the service menu and button mapping.
+Not done yet: the ending movie, attract pages, the second player, the
+service menu and button mapping. Opponents wear any swimsuit they can wear;
+limiting them to unlocked ones waits for a release.
 
 ## Rules
 
@@ -88,22 +95,38 @@ against the generated code. Addresses are for the verified USA executable.
 | `0x000B4EA0` | Plays a movie, index in eax; table at `0x2C2448`, 8 is the US ending |
 | `0x2A7A7C` | Character select's cursor (Kasumi, Hitomi, Helena, Leifang, Christie, Lisa, Tina, Ayane) to the girl index its choice records (`+1`) and the wear masks use |
 | `0x2A7B00` | Character id for each girl index: Tina, Kasumi, Helena, Leifang, Ayane, Hitomi, Lisa, Christie |
+| `0x9DAA48` + 2, + 8 | Character select's count of finished picks and its step (below) |
+| `0x9DAA68` + slot × `0xB8` + 9 | That slot's CPU attitude: 0 Unwilling, 1 Usual, 2 Confident |
+| `0x5C581A` | The main menu's list cursor (list 0); 1 is EXHIBITION |
+| `0x9D9F6D` | Exhibition setup's cursor; 0 is One Player |
+| `0x5DECE0` = 8 | The boot logos (storm, Team NINJA); START skips to the attract movie |
 
 Exhibition pays no prize money, so the arcade score uses the vacation's win
 bonus (`0x9BD60`): 150,000 for a shutout, otherwise (margin + 3) × 10,000,
 with a margin of 1 when the game went past the points to win.
 
 Character select asks an attitude for each CPU girl: a three-item list
-(Unwilling, Usual, Confident; Usual is the default) after each CPU pick,
-seen as UI log lists 1 to 3 in a One Player run. Where the choice is
-stored, and how it reaches the match, is not found yet: the copy into the
-match (`0xF3663`) moves only the girl and swimsuit, and no code points at
-the label strings at `0x32008C` directly.
+(Unwilling, Usual, Confident; Usual is the default) after each CPU pick, UI
+log list 2. The choice is stored at `+9` of the girl's choice record (0, 1
+or 2): a One Player run that picked Unwilling, then Confident, for the
+partner changed only that byte of slot 2's record, while the opponents
+accepted at Usual kept 1. The byte stays through the match. How it reaches
+the CPU's play is not found: the copy into the match (`0xF3663`) does not
+read it, and the only code that indexes the records by `0xB8` is character
+select's own (`0xEC...` to `0xF7...`). Arcade mode writes each round's
+opponent attitudes there from the ladder all the same, as character select
+would store them; whether they change the CPU's play is unverified.
+
+Character select's picks: the player first (slot 0), then the partner
+(slot 2), then the opponents (slots 1 and 3). The count at `0x9DAA4A` goes
+from 0 to 3, and the step at `0x9DAA50` runs 0 (girl), 1 (swimsuit), 2
+(attitude, CPU girls only), then 4 for the court. Arcade mode hands the
+pad to the player while the count is below 2.
 
 ## Open work
 
 - The ending movie: call `0xB4EA0` with eax = 8 and check that it returns
   only when the movie ends.
 - Whether slots 2 and 3 accept human input, which co-op needs.
-- Where character select stores each CPU girl's attitude, and where it
-  lands in the match.
+- Whether the attitude byte at choice record `+9` changes how the CPU
+  plays, and where the match reads it.

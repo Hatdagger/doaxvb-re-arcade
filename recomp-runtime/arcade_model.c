@@ -202,6 +202,9 @@ unsigned arcade_owned_count(const ArcadeWardrobe *wardrobe, uint8_t girl)
 
 int arcade_high_score_rank(const ArcadeHighScores *table, uint32_t score)
 {
+    if (score == 0u) {
+        return -1; /* a run that won nothing does not enter the table */
+    }
     for (unsigned rank = 0; rank < table->count; ++rank) {
         if (score > table->entry[rank].score) {
             return (int)rank;

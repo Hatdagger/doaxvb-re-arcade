@@ -17,6 +17,7 @@ bool recomp_arcade_enabled(void)
 
 #ifdef RECOMP_FULL_PROGRAM
 #include "arcade_model.h"
+#include "d3d_draw_adapter.h"
 #include "input_host_win32.h"
 #include "overlay_text.h"
 #include "runtime.h"
@@ -28,11 +29,16 @@ bool recomp_arcade_enabled(void)
    (cpu_exhibition.c): it stores the requests the game stores for itself.
 
    - Title and attract: START reaches the game only with a credit. Once the
-     menus open with a credit, the run starts and the player walks Exhibition's
-     own screens (One Player, character select) as usual.
+     menus open with a credit, the run starts. Arcade mode walks the menus
+     itself, as MODEL VIEWER does (viewer_menu_adapter.c), with presses on
+     port 0 and the player's input hidden: EXHIBITION on the main menu, One
+     Player on Exhibition's setup screen. On character select the player
+     picks their girl and swimsuit and their partner's; arcade mode then
+     accepts what character select offers for the opponents.
    - When character select reaches the court step, the player's girl and
      swimsuit and their partner's are kept; the opponents and court are the
-     round's, and the menu is ended as character select ends it.
+     round's, and the menu is ended as character select ends it. A retried
+     round keeps its court and opponents.
    - In a match the round's points to win are written once setup has run,
      while the score is 0-0.
    - On the results the winner and scores are read and handed to the rules.
@@ -50,9 +56,21 @@ enum {
     SCENE_ATTRACT = 2,
     SCENE_MENU = 3,
     SCENE_TITLE = 4,
+    /* The logos at boot: the storm and the Team NINJA logo. START skips
+       them, as it does on a console. */
+    SCENE_LOGOS = 8,
 
     MENU_SCREEN = 0x009D9D80u,
+    MENU_SCREEN_MAIN = 0,
+    MENU_SCREEN_EXHIBITION_SETUP = 2,
     MENU_SCREEN_CHARACTER_SELECT = 4,
+    /* The main menu's list widget (list 0, docs/ui-log.md): its cursor word;
+       item 1 is EXHIBITION. */
+    MAIN_MENU_CURSOR = 0x005C581Au,
+    MAIN_MENU_EXHIBITION = 1,
+    /* Exhibition setup's cursor, a byte in its data block; 0 is One Player. */
+    SETUP_CURSOR = 0x009D9F6Du,
+    AUTO_PRESS_POLLS = 12,
     MENU_LEAVE_FOR_SCREEN = 0x000F2C10u,
     MENU_EXIT = 0x009D9D9Cu,
     MENU_EXIT_START = 0x20,
@@ -64,15 +82,21 @@ enum {
     MENU_MODE_EXHIBITION = 1,
     MENU_SETTLE_FRAMES = 60,
 
-    /* Character select's data block: +8 its step, 4 once the court is
-       being chosen. */
+    /* Character select's data block: +2 the number of players whose picks
+       are done, +8 its step, 4 once the court is being chosen. The player
+       picks first, then their partner. */
     CHARACTER_SELECT = 0x009DAA48u,
+    CHARACTER_SELECT_PICKS_DONE = 2,
+    PLAYER_PICKS = 2,
     CHARACTER_SELECT_STEP = 8,
     CHARACTER_SELECT_STEP_COURT = 4,
     CHOICE = 0x009DAA68u,
     CHOICE_SIZE = 0xB8,
     CHOICE_GIRL = 1,
     CHOICE_SWIMSUIT = 4,
+    /* The attitude character select asks for a CPU girl: Unwilling 0,
+       Usual 1, Confident 2 (docs/arcade-mode.md). */
+    CHOICE_ATTITUDE = 9,
     COURT_CHOICE = 0x009DADD9u,
     COURTS = 0x002A7A40u,
     COURT_SIZE = 6,
@@ -133,6 +157,7 @@ enum {
 static const uint32_t MENU_NONE = 0xFFFFFFFFu;
 
 static uint8_t mem8(uint32_t address) { return *recomp_memory(address, 1u); }
+static const char *girl_name(uint8_t girl);
 
 /* ---- State ---------------------------------------------------------------- */
 
@@ -165,6 +190,12 @@ static Hide hide;
 static uint16_t raw_buttons[PORTS], last_buttons[PORTS];
 static bool raw_a[PORTS], raw_b[PORTS], last_a[PORTS], last_b[PORTS];
 
+/* What arcade mode presses itself on port 0, once every AUTO_PRESS_POLLS
+   polls so each press is seen as a new one. */
+static uint16_t auto_buttons;
+static bool auto_a;
+static unsigned auto_polls;
+
 void recomp_arcade_set_source(RecompInputSampleSource source)
 {
     inner = source;
@@ -191,6 +222,14 @@ bool recomp_arcade_sample(uint32_t port, RecompInputGamepad *gamepad)
         *gamepad = idle;
     } else if (hide == HIDE_START) {
         gamepad->buttons &= (uint16_t)~BUTTON_START;
+    }
+    if (port == 0u) {
+        if (auto_buttons == 0u && !auto_a) {
+            auto_polls = 0;
+        } else if (++auto_polls % AUTO_PRESS_POLLS == 0u) {
+            gamepad->buttons |= auto_buttons;
+            if (auto_a) gamepad->analog_buttons[ANALOG_A] = 0xFFu;
+        }
     }
     return true;
 }
@@ -350,17 +389,24 @@ static void set_choice(unsigned slot, uint8_t girl, uint16_t suit)
     player[PLAYER_CPU] = mem8(HUMAN + slot) == 0u;
 }
 
-/* The player's team as picked, two new opponents in random swimsuits, and
-   a random court. */
-static void cast_round(void)
+/* The round's court and opponents, kept so a continue replays the same
+   match. */
+static struct {
+    bool valid;
+    uint8_t round;
+    uint8_t court;
+    uint8_t girl[2];
+    uint16_t suit[2];
+} cast;
+
+/* A new court and two new opponents in random swimsuits for the round. */
+static void draw_cast(void)
 {
-    const unsigned court = random_next() % COURT_COUNT;
-    const unsigned partner_slot = player_slot ^ 2u;
-    const unsigned opponent = (player_slot & 1u) ^ 1u;
     uint8_t taken = (uint8_t)((1u << run.girl) | (1u << run.partner));
 
-    set_choice(player_slot, run.girl, player_suit);
-    set_choice(partner_slot, run.partner, partner_suit);
+    cast.valid = true;
+    cast.round = run.round;
+    cast.court = (uint8_t)(random_next() % COURT_COUNT);
     for (unsigned n = 0; n < 2; ++n) {
         uint8_t girl;
 
@@ -368,10 +414,34 @@ static void cast_round(void)
             girl = (uint8_t)(random_next() % ARCADE_GIRLS);
         } while ((taken >> girl) & 1u);
         taken |= (uint8_t)(1u << girl);
-        set_choice(opponent + n * 2u, girl, random_swimsuit(girl));
+        cast.girl[n] = girl;
+        cast.suit[n] = random_swimsuit(girl);
     }
-    *recomp_memory(COURT_CHOICE, 1u) = (uint8_t)court;
-    *recomp_memory(COURT_LOADED + mem8(COURT_VIEW), 1u) = mem8(COURTS + court * COURT_SIZE);
+}
+
+/* The player's team as picked, and the round's opponents and court: new
+   ones for a new round, the same ones for a retry. */
+static void cast_round(void)
+{
+    const unsigned partner_slot = player_slot ^ 2u;
+    const unsigned opponent = (player_slot & 1u) ^ 1u;
+    const ArcadeRoundSetup *setup = arcade_run_round(&run, &config);
+
+    if (!cast.valid || cast.round != run.round) {
+        draw_cast();
+    }
+    set_choice(player_slot, run.girl, player_suit);
+    set_choice(partner_slot, run.partner, partner_suit);
+    for (unsigned n = 0; n < 2; ++n) {
+        set_choice(opponent + n * 2u, cast.girl[n], cast.suit[n]);
+        if (setup->opponent[n] <= ARCADE_CONFIDENT) {
+            *recomp_memory(CHOICE + (opponent + n * 2u) * CHOICE_SIZE + CHOICE_ATTITUDE, 1u) = setup->opponent[n];
+        }
+    }
+    *recomp_memory(COURT_CHOICE, 1u) = cast.court;
+    *recomp_memory(COURT_LOADED + mem8(COURT_VIEW), 1u) = mem8(COURTS + cast.court * COURT_SIZE);
+    fprintf(stderr, "[arcade] round %u: court %u, opponents %s (suit %u) and %s (suit %u)\n", run.round + 1u,
+            cast.court, girl_name(cast.girl[0]), cast.suit[0], girl_name(cast.girl[1]), cast.suit[1]);
 }
 
 /* Ends the menu as a confirmed character select does; see
@@ -435,6 +505,7 @@ static void take_team(void)
     partner = mem8(CHOICE + (player_slot ^ 2u) * CHOICE_SIZE + CHOICE_GIRL);
     memcpy(&partner_suit, recomp_memory(CHOICE + (player_slot ^ 2u) * CHOICE_SIZE + CHOICE_SWIMSUIT, 2u),
            sizeof partner_suit);
+    cast.valid = false;
     arcade_run_team(&run, choice[CHOICE_GIRL], partner);
 }
 
@@ -513,6 +584,21 @@ static void store_answer(void)
     }
 }
 
+/* The results menu's Again, Character Select and Quit buttons: one row of
+   2D quads under the score panel in the 720 x 480 screen. Arcade mode
+   answers the results itself, so the row is left out while they show. */
+static const float RESULTS_BUTTONS[1][4] = {{40.0f, 376.0f, 680.0f, 426.0f}};
+
+static void mask_results(bool on)
+{
+    static bool shown;
+
+    if (on != shown) {
+        shown = on;
+        recomp_d3d_draw_set_screen_mask(on ? RESULTS_BUTTONS : NULL, on ? 1u : 0u);
+    }
+}
+
 /* ---- Overlay ---------------------------------------------------------------- */
 
 static const char *girl_name(uint8_t girl)
@@ -545,7 +631,7 @@ static void show(uint8_t scene)
         }
         break;
     case ARCADE_SELECT:
-        recomp_overlay_set_hint(&text, "EXHIBITION, ONE PLAYER: pick your girl, swimsuit and partner");
+        recomp_overlay_set_hint(&text, "Pick your girl, her swimsuit and your partner");
         break;
     case ARCADE_MATCH:
         if (scene == SCENE_MATCH && !result_taken) {
@@ -607,6 +693,42 @@ static void name_entry(void)
     }
 }
 
+/* The run's menus, walked for the player: only their own team's picks on
+   character select are theirs. The main menu's cursor is held on
+   EXHIBITION, so a run never reaches Zack Island, and the player cannot
+   back out to the title. */
+static void walk_menus(void)
+{
+    switch (mem8(MENU_SCREEN)) {
+    case MENU_SCREEN_MAIN: {
+        const uint16_t cursor = *recomp_memory_u16(MAIN_MENU_CURSOR);
+
+        if (cursor < MAIN_MENU_EXHIBITION) auto_buttons = BUTTON_DOWN;
+        else if (cursor > MAIN_MENU_EXHIBITION) auto_buttons = BUTTON_UP;
+        else auto_a = true;
+        break;
+    }
+    case MENU_SCREEN_EXHIBITION_SETUP:
+        if (mem8(SETUP_CURSOR) != 0u) auto_buttons = BUTTON_UP;
+        else auto_a = true;
+        break;
+    case MENU_SCREEN_CHARACTER_SELECT:
+        if (mem8(CHARACTER_SELECT + CHARACTER_SELECT_STEP) == CHARACTER_SELECT_STEP_COURT) {
+            if (menu_idle()) {
+                take_team();
+                start_round();
+            }
+        } else if (mem8(CHARACTER_SELECT + CHARACTER_SELECT_PICKS_DONE) < PLAYER_PICKS) {
+            hide = HIDE_NONE;
+        } else {
+            auto_a = true;
+        }
+        break;
+    default:
+        break;
+    }
+}
+
 void recomp_arcade_frame(void)
 {
     uint8_t scene;
@@ -617,6 +739,8 @@ void recomp_arcade_frame(void)
     }
     ++frames;
     read_edges();
+    auto_buttons = 0u;
+    auto_a = false;
     scene = mem8(SCENE);
     if (arcade_coin_sample(&coins, &config, recomp_input_host_key(RECOMP_INPUT_HOST_KEY_COIN),
                            frames * (1000u / FPS))) {
@@ -630,7 +754,9 @@ void recomp_arcade_frame(void)
     case ARCADE_ATTRACT:
         /* Without a credit A leaves the title as START does, so hide every button. */
         hide = arcade_has_credit(&coins, &config) ? HIDE_NONE : HIDE_ALL;
-        if (scene == SCENE_MENU) {
+        if (scene == SCENE_LOGOS) {
+            auto_buttons = BUTTON_START;
+        } else if (scene == SCENE_MENU) {
             if (arcade_run_start(&run, &coins, &config)) {
                 ++progress.total_runs;
                 save_progress();
@@ -640,13 +766,11 @@ void recomp_arcade_frame(void)
         }
         break;
     case ARCADE_SELECT:
-        hide = HIDE_NONE;
-        if (scene == SCENE_MENU && mem8(MENU_SCREEN) == MENU_SCREEN_CHARACTER_SELECT &&
-            mem8(CHARACTER_SELECT + CHARACTER_SELECT_STEP) == CHARACTER_SELECT_STEP_COURT && menu_idle()) {
-            take_team();
-            start_round();
-        } else if (scene == SCENE_TITLE) {
-            arcade_run_reset(&run); /* backed out to the title: the credit is spent */
+        hide = HIDE_ALL;
+        if (scene == SCENE_TITLE) {
+            auto_buttons = BUTTON_START; /* back on the title: the run's credit still holds */
+        } else if (scene == SCENE_MENU) {
+            walk_menus();
         }
         break;
     case ARCADE_MATCH:
@@ -698,6 +822,7 @@ void recomp_arcade_frame(void)
         hide = HIDE_ALL;
         break;
     }
+    mask_results(scene == SCENE_MATCH && result_taken);
     show(scene);
 }
 #else
