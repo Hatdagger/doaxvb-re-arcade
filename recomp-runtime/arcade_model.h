@@ -265,14 +265,18 @@ typedef struct ArcadeProgress {
     uint32_t total_coins;
     uint32_t total_runs;
     uint32_t total_clears;
+    /* Credits not played yet, and coins towards the next one: they survive
+       a restart, as on a cabinet. */
+    uint16_t credits;
+    uint8_t coins;
 } ArcadeProgress;
 
 /* Bytes the serialized form takes. */
 size_t arcade_progress_size(void);
 /* Writes the progress into `out` (arcade_progress_size() bytes). */
 void arcade_progress_write(const ArcadeProgress *progress, uint8_t *out);
-/* Reads progress back; false (and `progress` emptied) when the bytes are not
-   a valid arcade file of this version. */
+/* Reads progress back (this version or version 1, which had no credits);
+   false (and `progress` emptied) when the bytes are not a valid arcade file. */
 bool arcade_progress_read(ArcadeProgress *progress, const uint8_t *in, size_t size);
 
 #ifdef __cplusplus

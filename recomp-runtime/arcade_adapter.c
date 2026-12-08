@@ -317,6 +317,8 @@ static void load_progress(void)
     if (file != NULL) fclose(file);
     free(bytes);
     coins.total_coins = progress.total_coins;
+    coins.credits = progress.credits;
+    coins.coins = progress.coins;
 }
 
 static void save_progress(void)
@@ -328,6 +330,8 @@ static void save_progress(void)
 
     if (bytes == NULL) return;
     progress.total_coins = coins.total_coins;
+    progress.credits = coins.credits;
+    progress.coins = coins.coins;
     arcade_progress_write(&progress, bytes);
     snprintf(temporary, sizeof temporary, "%s.tmp", file_path());
     file = fopen(temporary, "wb");
@@ -1159,6 +1163,9 @@ void recomp_arcade_frame(void)
         save_progress();
     }
     merge_wardrobe();
+    if (coins.credits != progress.credits || coins.coins != progress.coins) {
+        save_progress(); /* a credit spent on a run or a continue: keep the rest */
+    }
     store_answer();
     /* Once answered, the results' wait can stick (seen at 1200 from the
        second results of a session on): keep it at 0 until they close, in

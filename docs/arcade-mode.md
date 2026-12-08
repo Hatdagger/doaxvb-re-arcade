@@ -84,7 +84,11 @@ limiting them to unlocked ones waits for a release.
 The arcade file holds swimsuit ownership, the high score table and coin, run
 and clear counters. Its layout is a 4-byte `DXAR` tag, a version, the body
 size, the body and an FNV-1a checksum of the body. A file that fails any
-check is ignored and arcade mode starts fresh.
+check is ignored and arcade mode starts fresh. Version 2 adds the credits not
+played yet and the coins towards the next one, so they survive a restart;
+it is saved whenever they change. Version 1 files still load, with no credits.
+The runner starts in the disc folder, so `run_game.py` sets
+`RECOMP_ARCADE_FILE` to the checkout's `private/arcade.dat`.
 
 ## Guest contract
 
