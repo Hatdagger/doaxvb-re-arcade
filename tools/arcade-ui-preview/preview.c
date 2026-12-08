@@ -85,7 +85,10 @@ static bool movie; /* the title page is over the attract movie */
 static uint8_t lesson; /* the How to Play lesson the next pass shows */
 static bool lesson_pass;
 /* Swimsuits a jump straight to the credits pretends the run won. */
-static uint8_t preview_suits; /* this pass showed a lesson, not an unlock grid */
+static uint8_t preview_suits;
+/* The cleared run the credits show: the run itself resets at name entry. */
+static ArcadeRun finale;
+static int finale_rank = -1; /* this pass showed a lesson, not an unlock grid */
 static bool forced_result, forced_win;
 
 static uint32_t next_random(void)
@@ -187,6 +190,14 @@ static void sync_view(void)
     view.total_clears = progress.total_clears;
     view.name = &run.name;
     view.points_to_win = arcade_run_round(&run, &config)->points_to_win;
+    if (view.screen == ARCADE_UI_CREDITS) {
+        view.score = finale.score;
+        view.girl = finale.girl;
+        view.partner = finale.partner;
+        view.rounds = finale.rounds;
+        view.suits_won = finale.awarded_count;
+        view.continues = finale.continues;
+    }
 }
 
 static bool press(uint32_t button)
@@ -216,14 +227,25 @@ static void start_round(void)
     view.seconds_total = 0u;
 }
 
+static void start_credits(void)
+{
+    go(ARCADE_UI_CREDITS, 0u);
+    view.seconds_total = 0u;
+}
+
 static void end_run(void)
 {
     view.rank = arcade_high_score_rank(&progress.scores, run.score);
     view.cleared = arcade_run_cleared(&run) >= (config.rounds != 0u ? config.rounds : ARCADE_ROUNDS);
     /* Name entry when the run ranks, or to sign a suit it unlocked first. */
+    finale = run;
+    finale_rank = -1;
     if (arcade_run_wants_name(&run, &progress.scores)) {
         arcade_name_begin(&run.name);
         go(ARCADE_UI_NAME_ENTRY, NAME_SECONDS);
+    } else if (view.cleared) {
+        arcade_run_reset(&run);
+        start_credits();
     } else {
         go(ARCADE_UI_GAME_OVER, 5u);
         view.seconds_total = 0u;
@@ -271,10 +293,10 @@ static uint8_t bonus_round(ArcadeBonus bonus)
 static void after_clear(void)
 {
     if (run.state == ARCADE_ENDING) {
-        /* The credits roll over the ending song, then name entry. */
-        go(ARCADE_UI_CREDITS, 0u);
-        view.seconds_total = 0u;
-        view.score = run.score;
+        /* Name entry first, then the credits under the ending song. */
+        arcade_run_ending_done(&run, &progress.wardrobe, &catalog);
+        ++progress.total_clears;
+        end_run();
     } else if (arcade_bonus_after_round(run_length(), run.round) == ARCADE_BONUS_HOPPING) {
         view.fell = next_random() % 3u == 0u;
         view.nice_points = 800u + next_random() % 30u * 100u;
@@ -424,9 +446,9 @@ static void step(void)
         /* The preview lets A skip ahead 15 s; the cabinet plays it out. */
         if (press(PAD_A)) view.frame += 15u * 60u;
         if (view.frame >= arcade_ui_credits_frames()) {
-            arcade_run_ending_done(&run, &progress.wardrobe, &catalog);
-            ++progress.total_clears;
-            end_run();
+            attract_page = 1u;
+            go(ARCADE_UI_HIGH_SCORES, 0u);
+            view.highlight = finale_rank;
         }
         break;
     case ARCADE_UI_ROUND_INTRO:
@@ -472,9 +494,15 @@ static void step(void)
         if (run.name.done) {
             arcade_run_sign_unlocks(&run, progress.unlocked_by);
             const int rank = arcade_run_finish(&run, &progress.scores);
-            attract_page = 1u;
-            go(ARCADE_UI_HIGH_SCORES, 0u);
-            view.highlight = rank;
+            if (view.cleared) {
+                /* The winner has signed; the credits play on for whoever stays. */
+                finale_rank = rank;
+                start_credits();
+            } else {
+                attract_page = 1u;
+                go(ARCADE_UI_HIGH_SCORES, 0u);
+                view.highlight = rank;
+            }
         }
         break;
     case ARCADE_UI_GAME_OVER:
@@ -554,13 +582,14 @@ EXPORT void preview_jump(uint32_t screen)
     case ARCADE_UI_OPERATOR: view.cursor = 0u; go(ARCADE_UI_OPERATOR, 0u); break;
     case ARCADE_UI_TRANSITION: go(ARCADE_UI_TRANSITION, 2u); view.seconds_total = 0u; break;
     case ARCADE_UI_CREDITS:
-        run.round = run_length();
-        run.state = ARCADE_ENDING;
-        if (run.girl >= ARCADE_GIRLS) run.girl = 1u;
-        if (run.partner >= ARCADE_GIRLS) run.partner = 5u;
-        preview_suits = run_length();
-        go(ARCADE_UI_CREDITS, 0u);
-        view.seconds_total = 0u;
+        finale = run;
+        finale.round = finale.rounds = run_length();
+        finale.awarded_count = run_length();
+        finale.continues = 0u;
+        if (finale.girl >= ARCADE_GIRLS) finale.girl = 1u;
+        if (finale.partner >= ARCADE_GIRLS) finale.partner = 5u;
+        finale_rank = -1;
+        start_credits();
         break;
     case PREVIEW_MOVIE: attract_page = 3u; arcade_run_reset(&run); go(ARCADE_UI_TITLE, 0u); movie = true; break;
     case ARCADE_UI_LESSON_SERVE: case ARCADE_UI_LESSON_PASS: case ARCADE_UI_LESSON_SPIKE: case ARCADE_UI_LESSON_RULES:

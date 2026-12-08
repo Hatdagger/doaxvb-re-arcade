@@ -1437,6 +1437,7 @@ static const Credit credits_roll[] = {
 
 /* Pixels a second: an easy read. */
 static const float CREDITS_SPEED = 32.0f;
+/* The accomplishments card holds this long before the roll starts. */
 enum { CREDITS_HOLD_FRAMES = 12 * FPS };
 
 /* A QR code as few filled rectangles as possible: each run of dark
@@ -1632,13 +1633,15 @@ uint32_t arcade_ui_credits_frames(void)
 
 static void draw_credits(RecompCanvas *c, const ArcadeUiView *v)
 {
-    const uint32_t roll_frames = credits_roll_frames();
-    const uint32_t all_frames = roll_frames + CREDITS_HOLD_FRAMES;
-    const float out = 1.0f - ease(v->frame, all_frames - 30u, 30u);
+    /* After name entry: what the run achieved on one light card, then the
+       roll, which the player may watch or walk away from. */
+    const uint32_t roll_at = CREDITS_HOLD_FRAMES;
+    const uint32_t roll_frame = v->frame > roll_at ? v->frame - roll_at : 0u;
+    const float out = 1.0f - ease(v->frame, CREDITS_HOLD_FRAMES - 30u, 30u);
 
     const unsigned count = sizeof credits_roll / sizeof credits_roll[0];
-    /* The roll enters at the bottom and leaves the top by the hold. */
-    float y = SCREEN_H - credits_scroll(v->frame);
+    /* The roll enters at the bottom and leaves the top. */
+    float y = SCREEN_H - credits_scroll(roll_frame);
     for (unsigned i = 0u; i < count; ++i) {
         const float h = credit_height(credits_roll[i].kind);
         if (y + h > -80.0f && y < SCREEN_H) {
@@ -1648,8 +1651,7 @@ static void draw_credits(RecompCanvas *c, const ArcadeUiView *v)
         y += h;
     }
 
-    /* Then what the run achieved, on one light card. */
-    const float hold = ease(v->frame, roll_frames - 2u * FPS, 60u) * out;
+    const float hold = ease(v->frame, 0u, 40u) * out;
     if (hold <= 0.0f) return;
     const float x = 150.0f, w = 340.0f, top = 118.0f + (1.0f - hold) * 20.0f, h = 232.0f;
     recomp_canvas_panel(c, x, top, w, h, 16.0f, with_alpha(0xC8FFFFFFu, hold), with_alpha(0xB8D5F1FAu, hold));
@@ -1658,7 +1660,7 @@ static void draw_credits(RecompCanvas *c, const ArcadeUiView *v)
     Line line;
     const char *labels[3] = {"ROUNDS CLEARED", "SWIMSUITS WON", "CONTINUES"};
     for (unsigned r = 0u; r < 3u; ++r) {
-        const float a = ease(v->frame, roll_frames + r * 30u, 24u) * out;
+        const float a = ease(v->frame, 20u + r * 30u, 24u) * out;
         const float ry = top + 30.0f + (float)r * 34.0f;
         ink(c, x + 24.0f, ry, 15.0f, RECOMP_CANVAS_LEFT, with_alpha(SEA, a), labels[r]);
         line_clear(&line);
@@ -1671,12 +1673,12 @@ static void draw_credits(RecompCanvas *c, const ArcadeUiView *v)
         ink(c, x + w - 24.0f, ry, 17.0f, RECOMP_CANVAS_RIGHT,
             with_alpha(r == 2u && v->continues == 0u ? CORAL : INK, a), line.text);
     }
-    const float sa = ease(v->frame, roll_frames + 100u, 24u) * out;
+    const float sa = ease(v->frame, 100u, 24u) * out;
     recomp_canvas_fill(c, x + 20.0f, top + 132.0f, w - 40.0f, 2.0f, 0.0f, with_alpha(0x600B3C78u, sa),
         with_alpha(0x600B3C78u, sa));
     ink(c, SCREEN_W * 0.5f, top + 144.0f, 13.0f, RECOMP_CANVAS_CENTER, with_alpha(SEA, sa), "FINAL SCORE");
     line_clear(&line);
-    put_number(&line, count_up(v->score, v->frame, roll_frames + 100u, 2u * FPS));
+    put_number(&line, count_up(v->score, v->frame, 100u, 2u * FPS));
     recomp_canvas_text_at(c, SCREEN_W * 0.5f, top + 162.0f, 44.0f, RECOMP_CANVAS_CENTER, RECOMP_CANVAS_FONT_DISPLAY,
         with_alpha(INK, sa), NONE, line.text);
 }
