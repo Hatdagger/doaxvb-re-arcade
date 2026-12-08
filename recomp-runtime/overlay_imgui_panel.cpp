@@ -378,11 +378,25 @@ void draw_canvas(ImDrawList *list, float width, float left, float top, float sy)
             const ImVec2 centre((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
             const float r = (b.x - a.x < b.y - a.y ? b.x - a.x : b.y - a.y) * 0.5f;
             if (it.sprite == RECOMP_CANVAS_SPRITE_GIRL && it.index < 8u && portrait[it.index].width > 0.0f) {
-                /* The user's own portrait, in a rounded frame. */
+                /* The user's own portrait, in a rounded frame: the top-centred
+                   part of the box's shape (a square card shows the face,
+                   a 4:5 box the whole picture). */
+                const SkinPiece &pic = portrait[it.index];
+                ImVec2 uv0 = pic.uv0, uv1 = pic.uv1;
+                const float box = (b.x - a.x) / (b.y - a.y > 0.0f ? b.y - a.y : 1.0f);
+                const float image = pic.width / (pic.height > 0.0f ? pic.height : 1.0f);
+                if (box > image) {
+                    uv1.y = uv0.y + (uv1.y - uv0.y) * image / box;
+                } else if (box < image) {
+                    const float keep = box / image, du = uv1.x - uv0.x;
+                    uv0.x += du * (1.0f - keep) * 0.5f;
+                    uv1.x = uv0.x + du * keep;
+                }
                 const ImU32 tint = IM_COL32(255, 255, 255, it.argb >> 24);
-                list->AddImageRounded(ImGui::GetIO().Fonts->TexID, a, b, portrait[it.index].uv0,
-                    portrait[it.index].uv1, tint, r * 0.3f);
-                list->AddRect(a, b, IM_COL32(255, 255, 255, (it.argb >> 24) * 220u / 255u), r * 0.3f, 0, r * 0.08f);
+                const float corner = (b.x - a.x > b.y - a.y ? b.y - a.y : b.x - a.x) * 0.15f;
+                list->AddImageRounded(ImGui::GetIO().Fonts->TexID, a, b, uv0, uv1, tint, corner);
+                list->AddRect(a, b, IM_COL32(255, 255, 255, (it.argb >> 24) * 220u / 255u), corner, 0,
+                    r * 0.08f > 3.0f ? 3.0f : r * 0.08f);
                 break;
             }
             /* Stand-in until the game's portraits and suit icons are mapped. */

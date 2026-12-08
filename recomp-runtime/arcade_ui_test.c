@@ -267,6 +267,28 @@ int main(void)
     arcade_ui_draw(&view, &canvas);
     check(shows("JUMP SERVE") && shows("UNDERHAND") && shows("OVERHAND"), "the three serves");
 
+    /* The pick screen shows the girl under the cursor as a big 4:5 portrait,
+       left of the profile. */
+    {
+        const ArcadeUiScreen was_screen = view.screen;
+        const uint8_t was_cursor = view.cursor;
+        view.screen = ARCADE_UI_PICK_GIRL;
+        view.cursor = 2u;
+        view.frame = 120u;
+        arcade_ui_draw(&view, &canvas);
+        bool big = false;
+        for (uint32_t i = 0u; i < canvas.count; ++i) {
+            const RecompCanvasItem *it = &canvas.item[i];
+            if (it->kind == RECOMP_CANVAS_SPRITE && it->sprite == RECOMP_CANVAS_SPRITE_GIRL && it->index == 2u &&
+                it->w >= 180.0f && it->h * 4.0f == it->w * 5.0f && it->x + it->w < 430.0f) {
+                big = true;
+            }
+        }
+        check(big, "the pick screen shows a big 4:5 portrait left of the profile");
+        view.screen = was_screen;
+        view.cursor = was_cursor;
+    }
+
     /* Over the CPU demo: a caption in the lower third, no dimming and no
        drawn court, every step shown on some page. */
     static const char *const steps[ARCADE_UI_LESSONS][7] = {

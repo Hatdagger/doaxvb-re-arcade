@@ -162,8 +162,9 @@ typedef struct RecompOverlaySkin {
     RecompOverlaySkinImage panel_fill[RECOMP_OVERLAY_SKIN_PIECES];
     RecompOverlaySkinImage panel_shadow[RECOMP_OVERLAY_SKIN_PIECES];
     float panel_border;
-    /* Square portraits by girl (inventory order) for RECOMP_CANVAS_SPRITE_GIRL;
-       rgba NULL where there is none. */
+    /* Portraits by girl (inventory order) for RECOMP_CANVAS_SPRITE_GIRL,
+       any shape (the user's are 4:5); each sprite box shows the top-centred
+       part of the same shape as the box. rgba NULL where there is none. */
     RecompOverlaySkinImage portrait[8];
 } RecompOverlaySkin;
 

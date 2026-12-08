@@ -137,6 +137,16 @@ function sprite(kind, index, x, y, w, h, c, label) {
     g.beginPath(); g.moveTo(cx - r * .6, cy + r * .12); g.lineTo(cx + r * .6, cy + r * .12); g.lineTo(cx, cy + r * .66); g.closePath(); g.fill();
     return;
   }
+  if (h > w * 1.1) {              // a big 4:5 portrait stand-in: a bust silhouette
+    const r2 = Math.min(w, h) * .15, bg = g.createLinearGradient(0, y, 0, y + h);
+    bg.addColorStop(0, "rgba(255,255,255,.9)"); bg.addColorStop(1, rgba(c));
+    g.save(); rr(x, y, w, h, r2); g.fillStyle = bg; g.fill(); g.clip();
+    g.fillStyle = rgba((c & 0xff000000) | ((c & 0xfefefe) >>> 1));
+    g.beginPath(); g.arc(cx, y + h * .3, w * .17, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(cx, y + h * .78, w * .4, h * .3, 0, 0, Math.PI * 2); g.fill();
+    g.restore();
+    return;
+  }
   const gr = g.createRadialGradient(cx - r * .3, cy - r * .35, r * .1, cx, cy, r);
   gr.addColorStop(0, "rgba(255,255,255,.9)"); gr.addColorStop(.35, rgba(c)); gr.addColorStop(1, rgba((c & 0xff000000) | ((c & 0xfefefe) >>> 1)));
   g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fillStyle = gr; g.fill();
