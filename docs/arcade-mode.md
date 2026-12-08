@@ -174,5 +174,8 @@ coin. The output is a build product: do not commit it.
 - Map the game's menu font and window-frame textures, and the portrait and
   swimsuit icon textures, and draw the overlay's sprite slots and text with
   them.
-- Drive `arcade_ui_draw()` from the adapter in place of the plain text
-  overlay, screen by screen as the vacation-backbone flow lands.
+- The adapter draws the attract pages, round intro, match tag, round
+  clear, continue, name entry and game over with `arcade_ui_draw()`; team
+  select still shows the text overlay over the game's own character
+  select. Move the pick screens, bonus screens and operator menu over as
+  the vacation-backbone flow and a service button land.

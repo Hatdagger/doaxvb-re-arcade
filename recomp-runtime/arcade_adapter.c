@@ -17,6 +17,8 @@ bool recomp_arcade_enabled(void)
 
 #ifdef RECOMP_FULL_PROGRAM
 #include "arcade_model.h"
+#include "arcade_ui.h"
+#include "overlay_canvas.h"
 #include "d3d_draw_adapter.h"
 #include "input_host_win32.h"
 #include "overlay_text.h"
@@ -180,6 +182,8 @@ static bool result_taken;  /* this match's result went to the rules */
 static unsigned results_frames;
 static uint32_t answer;    /* results choice to store once the wait ends */
 static bool answered;      /* this match's results have been answered */
+static uint32_t last_prize; /* what the last won match added to the score */
+static uint16_t last_award; /* the suit it awarded, ARCADE_NO_SUIT for none */
 
 /* ---- Input ---------------------------------------------------------------- */
 
@@ -543,9 +547,12 @@ static void take_result(void)
 
     result.won = mem8(TEAM_WON + team) != 0u;
     result.prize = result.won ? prize(ours, theirs) : 0u;
+    const uint8_t awarded = run.awarded_count;
     arcade_run_match_over(&run, &config, &result, &progress.wardrobe, &catalog, random_next(), FPS);
     result_taken = true;
     results_frames = 0;
+    last_prize = result.prize;
+    last_award = run.awarded_count > awarded ? run.awarded[awarded] : ARCADE_NO_SUIT;
     fprintf(stderr, "[arcade] round %u %s %u-%u, prize %u, score %u\n", (unsigned)run.round + (result.won ? 0u : 1u),
             result.won ? "won" : "lost", ours, theirs, (unsigned)result.prize, (unsigned)run.score);
     if (run.state == ARCADE_ENDING) {
@@ -613,7 +620,7 @@ static const char *girl_name(uint8_t girl)
     return girl < ARCADE_GIRLS ? names[girl] : "-";
 }
 
-static void show(uint8_t scene)
+static void show_text(uint8_t scene)
 {
     RecompOverlayText text;
     const ArcadeRoundSetup *setup = arcade_run_round(&run, &config);
@@ -666,6 +673,114 @@ static void show(uint8_t scene)
     default:
         break;
     }
+    recomp_overlay_publish(&text);
+}
+
+/* The arcade's own screens (arcade_ui.c), drawn over the scene the game
+   shows. Where no screen fits yet, such as the game's own character select
+   in the Exhibition flow, the plain text overlay stays. */
+enum {
+    ATTRACT_TITLE_FRAMES = 8 * FPS,
+    ATTRACT_SCORES_FRAMES = 8 * FPS,
+    ATTRACT_UNLOCKS_FRAMES = 12 * FPS,
+    ROUND_INTRO_FRAMES = 3 * FPS,
+};
+
+static ArcadeUiScreen ui_screen;
+static uint32_t ui_frame, attract_frame;
+static uint8_t unlock_girl;
+static RecompCanvas canvas;
+
+/* Title, high scores and one girl's unlock grid in turn. */
+static ArcadeUiScreen attract_page(void)
+{
+    const uint32_t cycle = ATTRACT_TITLE_FRAMES + ATTRACT_SCORES_FRAMES + ATTRACT_UNLOCKS_FRAMES;
+    const uint32_t at = attract_frame++ % cycle;
+
+    if (at == 0u && attract_frame > 1u) unlock_girl = (uint8_t)((unlock_girl + 1u) % ARCADE_GIRLS);
+    if (at < ATTRACT_TITLE_FRAMES) return ARCADE_UI_TITLE;
+    if (at < ATTRACT_TITLE_FRAMES + ATTRACT_SCORES_FRAMES) return ARCADE_UI_HIGH_SCORES;
+    return ARCADE_UI_UNLOCKS;
+}
+
+static ArcadeUiScreen pick_screen(uint8_t scene)
+{
+    switch (run.state) {
+    case ARCADE_ATTRACT:
+        return attract_page();
+    case ARCADE_MATCH:
+        if (scene != SCENE_MATCH) return ARCADE_UI_NONE;
+        if (result_taken) return ARCADE_UI_ROUND_CLEAR;
+        if (ui_screen == ARCADE_UI_ROUND_INTRO && ui_frame >= ROUND_INTRO_FRAMES) return ARCADE_UI_MATCH;
+        if (ui_screen == ARCADE_UI_MATCH) return ARCADE_UI_MATCH;
+        return ARCADE_UI_ROUND_INTRO;
+    case ARCADE_CONTINUE:
+        return ARCADE_UI_CONTINUE;
+    case ARCADE_NAME_ENTRY:
+        return arcade_high_score_rank(&progress.scores, run.score) >= 0 ? ARCADE_UI_NAME_ENTRY : ARCADE_UI_GAME_OVER;
+    default:
+        return ARCADE_UI_NONE;
+    }
+}
+
+static void show(uint8_t scene)
+{
+    ArcadeUiView view;
+    const ArcadeUiScreen screen = pick_screen(scene);
+
+    if (run.state != ARCADE_ATTRACT) attract_frame = 0u;
+    ui_frame = screen == ui_screen ? ui_frame + 1u : 0u;
+    ui_screen = screen;
+    if (screen == ARCADE_UI_NONE) {
+        recomp_canvas_clear(&canvas);
+        recomp_overlay_canvas_publish(&canvas);
+        show_text(scene);
+        return;
+    }
+
+    arcade_ui_view_init(&view);
+    view.screen = screen;
+    view.frame = ui_frame;
+    view.credits = coins.credits;
+    view.coins = coins.coins;
+    view.coins_per_credit = config.coins_per_credit;
+    view.free_play = config.free_play;
+    view.girl = run.girl;
+    view.partner = run.partner;
+    if (cast.valid) {
+        view.opponent[0] = cast.girl[0];
+        view.opponent[1] = cast.girl[1];
+    }
+    view.round = run.round;
+    view.points_to_win = arcade_run_round(&run, &config)->points_to_win;
+    view.score = run.score;
+    view.scores = &progress.scores;
+    view.wardrobe = &progress.wardrobe;
+    view.catalog = &catalog;
+    view.unlock_girl = unlock_girl;
+    view.config = &config;
+    view.total_coins = progress.total_coins;
+    view.total_runs = progress.total_runs;
+    view.total_clears = progress.total_clears;
+    view.name = &run.name;
+    view.rank = arcade_high_score_rank(&progress.scores, run.score);
+    view.cleared = arcade_run_cleared(&run) >= ARCADE_ROUNDS;
+    if (screen == ARCADE_UI_ROUND_CLEAR) {
+        /* The rules have moved on to the next round already. */
+        view.round = run.round != 0u ? (uint8_t)(run.round - 1u) : 0u;
+        view.prize = last_prize;
+        view.new_suit = last_award;
+    }
+    if (screen == ARCADE_UI_CONTINUE) {
+        view.seconds_left = (uint8_t)((run.continue_frames_left + FPS - 1u) / FPS);
+        view.seconds_total = config.continue_seconds;
+    }
+    arcade_ui_draw(&view, &canvas);
+    recomp_overlay_canvas_publish(&canvas);
+
+    /* The text overlay steps aside for the canvas. */
+    RecompOverlayText text;
+    recomp_overlay_clear(&text);
     recomp_overlay_publish(&text);
 }
 
