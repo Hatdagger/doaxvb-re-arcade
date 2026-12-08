@@ -253,6 +253,10 @@ typedef struct ArcadeRun {
        clear. */
     uint16_t awarded[ARCADE_ROUNDS * 2];
     uint8_t awarded_count;
+    /* Suits this run unlocked first (nobody owned them before), signed with
+       the run's initials at name entry. */
+    uint16_t firsts[ARCADE_ROUNDS * 2 * 3];
+    uint8_t firsts_count;
     ArcadeNameEntry name;
 } ArcadeRun;
 
@@ -291,6 +295,11 @@ void arcade_run_continue_frame(ArcadeRun *run, ArcadeCoins *coins, const ArcadeC
 /* The ending movie has finished: share the run's suits and go to name
    entry. */
 void arcade_run_ending_done(ArcadeRun *run, ArcadeWardrobe *wardrobe, const ArcadeSuitCatalog *catalog);
+/* Name entry is offered when the run ranks or unlocked a suit first. */
+bool arcade_run_wants_name(const ArcadeRun *run, const ArcadeHighScores *table);
+/* Before arcade_run_finish: writes the run's initials to each suit it
+   unlocked first, unless one is already signed. */
+void arcade_run_sign_unlocks(const ArcadeRun *run, char unlocked_by[][ARCADE_NAME_LENGTH]);
 /* Rounds cleared so far. */
 uint8_t arcade_run_cleared(const ArcadeRun *run);
 /* Name entry finished: the entry is stored if it ranks, and the run ends.
@@ -338,6 +347,8 @@ typedef struct ArcadeProgress {
        a restart, as on a cabinet. */
     uint16_t credits;
     uint8_t coins;
+    /* Who unlocked each suit first: three initials, all 0 for none. */
+    char unlocked_by[ARCADE_SUIT_END][ARCADE_NAME_LENGTH];
 } ArcadeProgress;
 
 /* Bytes the serialized form takes. */

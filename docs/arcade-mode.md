@@ -98,6 +98,12 @@ limiting them to unlocked ones waits for a release.
 
 ## Arcade file
 
+Each suit remembers who unlocked it first: a run's first unlocks (suits
+nobody owned before) are signed with its three initials at name entry, and
+the unlock grid can show them. Name entry is offered when a run ranks or
+unlocked a suit first; otherwise GAME OVER. File version 3 stores the
+initials; versions 1 and 2 still load.
+
 The arcade file holds swimsuit ownership, the high score table and coin, run
 and clear counters. Its layout is a 4-byte `DXAR` tag, a version, the body
 size, the body and an FNV-1a checksum of the body. A file that fails any
