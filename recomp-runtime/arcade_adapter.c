@@ -811,7 +811,8 @@ static void pick_run(void)
     }
     if (pressed_buttons & BUTTON_LEFT) pick_rounds = arcade_run_length_move(&config, pick_rounds, -1);
     if (pressed_buttons & BUTTON_RIGHT) pick_rounds = arcade_run_length_move(&config, pick_rounds, 1);
-    if (!(pressed_a || (pressed_buttons & BUTTON_START) != 0u || ++pick_frames >= PICK_SECONDS * FPS)) return;
+    const bool pressed = pick_frames >= FPS / 2u && (pressed_a || (pressed_buttons & BUTTON_START) != 0u);
+    if (!(pressed || ++pick_frames >= PICK_SECONDS * FPS)) return;
     arcade_run_choose_length(&run, &config, pick_rounds);
     finish_pick();
 }
@@ -834,7 +835,11 @@ static void pick_team(void)
         pick_frames = 0u;
         return;
     }
-    confirm = pressed_a || (pressed_buttons & BUTTON_START) != 0u || ++pick_frames >= PICK_SECONDS * FPS;
+    /* A press in the first half second of a step is ignored, so one meant
+       for the step before (say, as its timer ran out) is not taken twice. */
+    confirm = (pick_frames >= FPS / 2u && (pressed_a || (pressed_buttons & BUTTON_START) != 0u)) ||
+              pick_frames >= PICK_SECONDS * FPS;
+    ++pick_frames;
     if (!confirm) return;
     if (pick_step == 0u) {
         picked_girl = pick_cursor;
