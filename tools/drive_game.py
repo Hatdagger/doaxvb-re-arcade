@@ -590,7 +590,8 @@ def to_save_select(session):
     """From launch to the save select, Vacation 1 under the cursor."""
     # The opening ignores early presses; START until the menus.
     session.press_until("start", r"\[auto:ui\] frame \d+: scene menu", 60, 2)
-    session.expect(r"list 0 cursor 0 of 2: GO TO ZACK ISLAND")
+    # The item count depends on the profile (a fresh one shows three).
+    session.expect(r"list 0 cursor 0 of \d+: GO TO ZACK ISLAND")
     session.press_until("a", r"menu screen save-select")
     session.expect(r"save vacation 1")
 

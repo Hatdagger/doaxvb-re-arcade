@@ -265,6 +265,14 @@ class DriveGameTests(unittest.TestCase):
         time.sleep(0.3)
         self.assertEqual(self.game.presses, ["0", "0", "d0010", "d0008", "0", "0"])
 
+    def test_to_save_select_takes_a_fresh_profiles_three_item_menu(self):
+        self.append("[auto:ui] frame 1: scene menu", "[auto:ui] frame 1: list 0 cursor 0 of 3: GO TO ZACK ISLAND")
+        self.play(lambda code, count: [f"[auto:ui] frame {count}: menu screen save-select",
+                                       f"[auto:ui] frame {count}: save vacation 1"])
+        drive_game.to_save_select(self.session)
+        time.sleep(0.3)
+        self.assertEqual(self.game.presses, ["0"])
+
     def test_route_stops_at_once_on_a_save_that_continues_at_night(self):
         self.append("[auto:ui] frame 1: scene menu", "[auto:ui] frame 1: list 0 cursor 0 of 2: GO TO ZACK ISLAND",
                     "[auto:ui] frame 2: menu screen save-select", "[auto:ui] frame 2: save vacation 1")
