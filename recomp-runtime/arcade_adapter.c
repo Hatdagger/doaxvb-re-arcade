@@ -710,11 +710,12 @@ static ArcadeUiScreen pick_screen(uint8_t scene)
 {
     switch (run.state) {
     case ARCADE_ATTRACT:
-        /* Only over the island fly-around; the logos and attract movies
-           play untouched. Each fly-around starts on the title page. */
+        /* The score and unlock pages only over the island fly-around; the
+           attract movie gets the blinking coin prompt alone (the title
+           page). Each fly-around starts on the title page. */
         if (scene != SCENE_TITLE) {
             attract_frame = 0u;
-            return scene == SCENE_MENU ? ARCADE_UI_TITLE : ARCADE_UI_NONE;
+            return scene == SCENE_MENU || scene == SCENE_ATTRACT_MOVIE ? ARCADE_UI_TITLE : ARCADE_UI_NONE;
         }
         return attract_page();
     case ARCADE_MATCH:
