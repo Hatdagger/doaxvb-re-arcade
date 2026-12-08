@@ -314,6 +314,13 @@ static void operator_change(int direction)
         break;
     }
     case ARCADE_UI_OP_SUITS_PER_ROUND: config.suits_per_round = config.suits_per_round == 1u ? 2u : 1u; break;
+    case ARCADE_UI_OP_RUN_LENGTH: {
+        static const uint8_t lengths[3] = {3u, 6u, 8u};
+        unsigned at = config.rounds <= 3u ? 0u : config.rounds <= 6u ? 1u : 2u;
+        at = (at + (direction > 0 ? 1u : 2u)) % 3u;
+        arcade_config_set_rounds(&config, lengths[at]);
+        break;
+    }
     default: break;
     }
 }
