@@ -238,21 +238,36 @@ static void match_over(bool won)
     view.round = round;
 }
 
-/* After a round clear: a bonus after rounds 4 and 6, the ending after 8. */
+static uint8_t run_length(void)
+{
+    return config.rounds != 0u ? config.rounds : ARCADE_ROUNDS;
+}
+
+/* The round after which a run of this length has `bonus`. */
+static uint8_t bonus_round(ArcadeBonus bonus)
+{
+    for (uint8_t r = 1u; r <= run_length(); ++r) {
+        if (arcade_bonus_after_round(run_length(), r) == bonus) return r;
+    }
+    return 1u;
+}
+
+/* After a round clear: a bonus stage where the run length has one, the
+   ending after the last round. */
 static void after_clear(void)
 {
     if (run.state == ARCADE_ENDING) {
         arcade_run_ending_done(&run, &progress.wardrobe, &catalog);
         ++progress.total_clears;
         end_run();
-    } else if (run.round == 4u) {
+    } else if (arcade_bonus_after_round(run_length(), run.round) == ARCADE_BONUS_HOPPING) {
         view.fell = next_random() % 3u == 0u;
         view.nice_points = 800u + next_random() % 30u * 100u;
         view.clear_points = view.fell ? 0u : 2500u + next_random() % 40u * 100u;
         run.score += view.nice_points + view.clear_points;
         go(ARCADE_UI_BONUS_HOPPING, 7u);
         view.seconds_total = 0u;
-    } else if (run.round == 6u) {
+    } else if (arcade_bonus_after_round(run_length(), run.round) == ARCADE_BONUS_CASINO) {
         view.casino = (uint8_t)(next_random() % 2u);
         view.bet = arcade_ui_bet_step(0u, 1, run.score);
         go(ARCADE_UI_BONUS_BET, BET_SECONDS);
@@ -482,8 +497,8 @@ EXPORT void preview_jump(uint32_t screen)
     case ARCADE_UI_ROUND_INTRO: case ARCADE_UI_MATCH: start_round(); break;
     case ARCADE_UI_ROUND_CLEAR: run.state = ARCADE_MATCH; match_over(true); break;
     case ARCADE_UI_CONTINUE: run.state = ARCADE_MATCH; match_over(false); break;
-    case ARCADE_UI_BONUS_HOPPING: run.round = 4u; run.state = ARCADE_MATCH; after_clear(); break;
-    case ARCADE_UI_BONUS_BET: run.round = 6u; run.state = ARCADE_MATCH; after_clear(); break;
+    case ARCADE_UI_BONUS_HOPPING: run.round = bonus_round(ARCADE_BONUS_HOPPING); run.state = ARCADE_MATCH; after_clear(); break;
+    case ARCADE_UI_BONUS_BET: run.round = bonus_round(ARCADE_BONUS_CASINO); run.state = ARCADE_MATCH; after_clear(); break;
     case ARCADE_UI_NAME_ENTRY:
         run.state = ARCADE_NAME_ENTRY;
         run.score = progress.scores.count != 0u ? progress.scores.entry[0].score + 95000u : 615000u;
