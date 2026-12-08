@@ -66,8 +66,13 @@ typedef struct ArcadeConfig {
     /* Rounds in a run: 3 (short), 6 (regular, the default) or 8 (extended).
        Set with arcade_config_set_rounds, which also sets the ladder. */
     uint8_t rounds;
+    /* Lengths the player may pick from after START: ARCADE_RUN_* bits.
+       One bit (or none) shows no choice and plays `rounds`. */
+    uint8_t runs_offered;
     ArcadeRoundSetup ladder[ARCADE_ROUNDS];
 } ArcadeConfig;
+
+enum { ARCADE_RUN_SHORT = 1, ARCADE_RUN_REGULAR = 2, ARCADE_RUN_EXTENDED = 4, ARCADE_RUN_ALL = 7 };
 
 typedef enum ArcadeTimeOfDay { ARCADE_MORNING = 0, ARCADE_AFTERNOON = 1, ARCADE_EVENING = 2 } ArcadeTimeOfDay;
 
@@ -83,6 +88,16 @@ void arcade_config_set_rounds(ArcadeConfig *config, uint8_t rounds);
 /* Time of day of a 0-based round in a run of `rounds`: 3 rounds 1/1/1,
    6 rounds 2/2/2, 8 rounds 3/3/2 (morning/afternoon/evening). */
 ArcadeTimeOfDay arcade_round_time_of_day(uint8_t rounds, uint8_t round);
+/* The ARCADE_RUN_* bit of a length (3, 6 or 8), 0 for any other. */
+uint8_t arcade_run_bit(uint8_t rounds);
+/* The lengths offered (ARCADE_RUN_* bits; 0 offers none and plays the
+   preselected `rounds`). Moves `rounds` onto an offered length if needed. */
+void arcade_config_set_offered(ArcadeConfig *config, uint8_t runs_offered);
+/* True when the player picks the run's length (two or more offered). */
+bool arcade_config_offers_choice(const ArcadeConfig *config);
+/* The next offered length from `rounds` in `step` (-1 or 1) order, short
+   to extended, wrapping; `rounds` itself when nothing else is offered. */
+uint8_t arcade_run_length_move(const ArcadeConfig *config, uint8_t rounds, int step);
 
 typedef enum ArcadeBonus { ARCADE_BONUS_NONE = 0, ARCADE_BONUS_HOPPING, ARCADE_BONUS_CASINO } ArcadeBonus;
 /* The bonus stage played after clearing 1-based round `cleared` of a run of
@@ -221,6 +236,9 @@ void arcade_run_reset(ArcadeRun *run);
 bool arcade_run_start(ArcadeRun *run, ArcadeCoins *coins, const ArcadeConfig *config);
 /* Team select confirmed: the run's girl and partner. */
 void arcade_run_team(ArcadeRun *run, uint8_t girl, uint8_t partner);
+/* The player's pick during team select (before the team): sets the run's
+   length and the ladder. False when that length is not offered. */
+bool arcade_run_choose_length(ArcadeRun *run, ArcadeConfig *config, uint8_t rounds);
 /* The setup of the round about to be played. */
 const ArcadeRoundSetup *arcade_run_round(const ArcadeRun *run, const ArcadeConfig *config);
 

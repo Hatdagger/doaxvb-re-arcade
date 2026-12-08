@@ -50,6 +50,7 @@ typedef enum ArcadeUiScreen {
     ARCADE_UI_LESSON_PASS,    /* receiving and tossing */
     ARCADE_UI_LESSON_SPIKE,   /* spikes, feints, back attacks, blocks */
     ARCADE_UI_LESSON_RULES,   /* rally point, serve, win by two, ladder */
+    ARCADE_UI_PICK_RUN,       /* after START: short / regular / extended; cursor = 3, 6 or 8 */
     ARCADE_UI_SCREEN_COUNT
 } ArcadeUiScreen;
 
@@ -97,6 +98,7 @@ typedef struct ArcadeUiView {
     uint8_t opponent[2];
     uint8_t round;            /* 0-based */
     uint8_t rounds;           /* the run's length: 3, 6 or 8 (0: 8) */
+    uint8_t runs_offered;     /* ARCADE_RUN_* bits the run length pick offers */
     uint8_t points_to_win;
     uint8_t team_score[2];    /* ours, theirs */
     uint32_t score;           /* the run's score so far */

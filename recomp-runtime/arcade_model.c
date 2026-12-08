@@ -18,7 +18,52 @@ void arcade_config_default(ArcadeConfig *config)
     config->continue_seconds = 10;
     config->suits_per_round = 1;
     config->continue_penalty_percent = 0;
+    config->runs_offered = ARCADE_RUN_ALL;
     arcade_config_set_rounds(config, ARCADE_ROUNDS_REGULAR);
+}
+
+uint8_t arcade_run_bit(uint8_t rounds)
+{
+    return rounds == ARCADE_ROUNDS_SHORT ? ARCADE_RUN_SHORT
+         : rounds == ARCADE_ROUNDS_REGULAR ? ARCADE_RUN_REGULAR
+         : rounds == ARCADE_ROUNDS ? ARCADE_RUN_EXTENDED : 0u;
+}
+
+void arcade_config_set_offered(ArcadeConfig *config, uint8_t runs_offered)
+{
+    config->runs_offered = runs_offered & ARCADE_RUN_ALL;
+    /* One length offered: that one is played, whatever was preselected;
+       with several, the preselected one must be among them. */
+    if (config->runs_offered != 0u && (config->runs_offered & arcade_run_bit(config->rounds)) == 0u) {
+        arcade_config_set_rounds(config, arcade_run_length_move(config, config->rounds, 1));
+    }
+}
+
+bool arcade_config_offers_choice(const ArcadeConfig *config)
+{
+    const uint8_t m = config->runs_offered & ARCADE_RUN_ALL;
+
+    return m != 0u && (m & (m - 1u)) != 0u;
+}
+
+uint8_t arcade_run_length_move(const ArcadeConfig *config, uint8_t rounds, int step)
+{
+    static const uint8_t order[3] = {ARCADE_ROUNDS_SHORT, ARCADE_ROUNDS_REGULAR, ARCADE_ROUNDS};
+    int at = rounds == ARCADE_ROUNDS_SHORT ? 0 : rounds == ARCADE_ROUNDS ? 2 : 1;
+
+    for (int n = 0; n < 3; ++n) {
+        at = (at + (step < 0 ? 2 : 1)) % 3;
+        if (config->runs_offered & arcade_run_bit(order[at])) return order[at];
+    }
+    return rounds;
+}
+
+bool arcade_run_choose_length(ArcadeRun *run, ArcadeConfig *config, uint8_t rounds)
+{
+    if (run->state != ARCADE_SELECT || (config->runs_offered & arcade_run_bit(rounds)) == 0u) return false;
+    arcade_config_set_rounds(config, rounds);
+    run->rounds = config->rounds;
+    return true;
 }
 
 void arcade_config_set_rounds(ArcadeConfig *config, uint8_t rounds)
