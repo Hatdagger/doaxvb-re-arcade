@@ -44,6 +44,7 @@ typedef enum ArcadeUiScreen {
     ARCADE_UI_NAME_ENTRY,     /* over the beach after the run */
     ARCADE_UI_GAME_OVER,      /* a run that did not rank */
     ARCADE_UI_OPERATOR,       /* the cabinet's settings and counters */
+    ARCADE_UI_TRANSITION,     /* black: fades in, then holds over loading */
     ARCADE_UI_SCREEN_COUNT
 } ArcadeUiScreen;
 
@@ -142,8 +143,15 @@ void arcade_ui_draw(const ArcadeUiView *view, RecompCanvas *canvas);
 
 /* ---- Small input rules the screens share --------------------------------- */
 
-/* Moves a picker cursor along the row of girls by `step` (-1 or +1),
-   wrapping, and skipping `taken` (ARCADE_NO_GIRL for none). */
+/* The pick row's order, the game's own character select order (Kasumi,
+   Hitomi, Helena, Leifang, Christie, Lisa, Tina, Ayane): slot -> girl
+   (inventory index), and the slot a girl sits in. */
+uint8_t arcade_ui_pick_girl_at(unsigned slot);
+unsigned arcade_ui_pick_slot_of(uint8_t girl);
+
+/* Moves a picker cursor (an inventory girl index) along the pick row by
+   `step` (-1 or +1), wrapping, and skipping `taken` (ARCADE_NO_GIRL for
+   none). */
 uint8_t arcade_ui_pick_move(uint8_t cursor, int step, uint8_t taken);
 
 /* The bet after one push up (+1) or down (-1): steps of a tenth of `max`

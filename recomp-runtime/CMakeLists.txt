@@ -806,6 +806,7 @@ if(RECOMP_PROGRAM_DIR)
         arcade_vacation.c
         game_font.c
         overlay_skin_game.c
+        overlay_tga.c
         ui_log.c
         d3d_creation_model.c
         d3d_creation_adapter.c
@@ -1149,6 +1150,7 @@ add_executable(recomp_viewer_scene_test viewer_scene.c viewer_scene_test.c)
 add_executable(recomp_suit_switch_test suit_switch.c suit_switch_test.c)
 add_executable(recomp_unlock_swimsuits_test unlock_swimsuits_test.c)
 add_executable(recomp_arcade_model_test arcade_model.c arcade_model_test.c)
+add_executable(recomp_overlay_tga_test overlay_tga.c overlay_tga_test.c)
 add_executable(recomp_arcade_vacation_test arcade_vacation.c arcade_vacation_test.c)
 add_executable(recomp_game_font_test game_font.c game_font_test.c)
 add_executable(recomp_arcade_ui_test arcade_ui.c arcade_model.c overlay_canvas.c overlay_text.c arcade_ui_test.c)
@@ -1196,6 +1198,7 @@ add_test(NAME recomp-runtime-title-idle-unexpected-table COMMAND recomp_title_id
 add_test(NAME recomp-runtime-title-idle-cpu-exhibition COMMAND recomp_title_idle_test --cpu-exhibition)
 add_test(NAME recomp-runtime-unlock-swimsuits COMMAND recomp_unlock_swimsuits_test)
 add_test(NAME recomp-runtime-arcade-model COMMAND recomp_arcade_model_test)
+add_test(NAME recomp-runtime-overlay-tga COMMAND recomp_overlay_tga_test)
 add_test(NAME recomp-runtime-arcade-ui COMMAND recomp_arcade_ui_test)
 add_test(NAME recomp-runtime-arcade-vacation COMMAND recomp_arcade_vacation_test)
 add_test(NAME recomp-runtime-game-font COMMAND recomp_game_font_test)

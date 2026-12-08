@@ -79,6 +79,7 @@ struct SkinPiece {
 SkinPiece panel_fill[RECOMP_OVERLAY_SKIN_PIECES], panel_shadow[RECOMP_OVERLAY_SKIN_PIECES];
 float panel_border = 0.0f;
 bool skin_panels = false;
+SkinPiece portrait[8];
 
 void copy_into_atlas(unsigned char *atlas, int atlas_width, int x, int y, const RecompOverlaySkinImage &image, int sx,
     int sy, int width, int height)
@@ -95,14 +96,14 @@ void add_skin(const RecompOverlaySkin &skin)
     ImGuiIO &io = ImGui::GetIO();
     skin_font = nullptr;
     skin_panels = false;
-    if (skin.atlas.rgba == nullptr || skin.glyph_height <= 0.0f) return;
+    const bool has_font = skin.atlas.rgba != nullptr && skin.glyph_height > 0.0f;
 
     /* A host font with only a space; every other glyph is the game's. */
     static const ImWchar space_only[] = {0x20, 0x20, 0};
     ImFontConfig config{};
-    config.SizePixels = skin.glyph_height;
+    config.SizePixels = has_font ? skin.glyph_height : 16.0f;
     config.GlyphRanges = space_only;
-    skin_font = io.Fonts->AddFontDefault(&config);
+    if (has_font) skin_font = io.Fonts->AddFontDefault(&config);
 
     /* Codes the game has no letter for share its "unknown" box; lower case
        borrows the capital so names read as written. */
@@ -115,6 +116,8 @@ void add_skin(const RecompOverlaySkin &skin)
     unsigned glyph_from[256];
     for (unsigned code = 0u; code < 256u; ++code) {
         glyph_rect[code] = -1;
+        glyph_from[code] = code;
+        if (!has_font) continue;
         unsigned from = code;
         if (!real(from) && code >= 'a' && code <= 'z') from = code - 'a' + 'A';
         glyph_from[code] = from;
@@ -139,25 +142,36 @@ void add_skin(const RecompOverlaySkin &skin)
         }
     }
 
+    for (unsigned girl = 0u; girl < 8u; ++girl) {
+        portrait[girl] = SkinPiece{};
+        if (skin.portrait[girl].rgba != nullptr) {
+            portrait[girl].rect =
+                io.Fonts->AddCustomRectRegular((int)skin.portrait[girl].width, (int)skin.portrait[girl].height);
+        }
+    }
+
     io.Fonts->Build();
     unsigned char *pixels = nullptr;
     int atlas_width = 0, atlas_height = 0;
     io.Fonts->GetTexDataAsRGBA32(&pixels, &atlas_width, &atlas_height);
     if (pixels == nullptr) return;
-    for (unsigned code = 0x21u; code < 256u; ++code) {
+    for (unsigned code = 0x21u; code < 256u && has_font; ++code) {
         if (glyph_rect[code] < 0) continue;
         const ImFontAtlasCustomRect *rect = io.Fonts->GetCustomRectByIndex(glyph_rect[code]);
         const RecompOverlaySkinGlyph &g = skin.glyph[glyph_from[code]];
         copy_into_atlas(pixels, atlas_width, rect->X, rect->Y, skin.atlas, g.x, g.y, g.width, g.height);
     }
+    auto place = [&](SkinPiece &piece, const RecompOverlaySkinImage &image) {
+        const ImFontAtlasCustomRect *rect = io.Fonts->GetCustomRectByIndex(piece.rect);
+        copy_into_atlas(pixels, atlas_width, rect->X, rect->Y, image, 0, 0, (int)image.width, (int)image.height);
+        io.Fonts->CalcCustomRectUV(rect, &piece.uv0, &piece.uv1);
+        piece.width = (float)image.width;
+        piece.height = (float)image.height;
+    };
+    for (unsigned girl = 0u; girl < 8u; ++girl) {
+        if (portrait[girl].rect >= 0) place(portrait[girl], skin.portrait[girl]);
+    }
     if (pieces) {
-        auto place = [&](SkinPiece &piece, const RecompOverlaySkinImage &image) {
-            const ImFontAtlasCustomRect *rect = io.Fonts->GetCustomRectByIndex(piece.rect);
-            copy_into_atlas(pixels, atlas_width, rect->X, rect->Y, image, 0, 0, (int)image.width, (int)image.height);
-            io.Fonts->CalcCustomRectUV(rect, &piece.uv0, &piece.uv1);
-            piece.width = (float)image.width;
-            piece.height = (float)image.height;
-        };
         for (unsigned i = 0u; i < RECOMP_OVERLAY_SKIN_PIECES; ++i) {
             place(panel_fill[i], skin.panel_fill[i]);
             place(panel_shadow[i], skin.panel_shadow[i]);
@@ -361,9 +375,17 @@ void draw_canvas(ImDrawList *list, float width, float left, float top, float sy)
             }
             break;
         case RECOMP_CANVAS_SPRITE: {
-            /* Stand-in until the game's portraits and suit icons are mapped. */
             const ImVec2 centre((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
             const float r = (b.x - a.x < b.y - a.y ? b.x - a.x : b.y - a.y) * 0.5f;
+            if (it.sprite == RECOMP_CANVAS_SPRITE_GIRL && it.index < 8u && portrait[it.index].width > 0.0f) {
+                /* The user's own portrait, in a rounded frame. */
+                const ImU32 tint = IM_COL32(255, 255, 255, it.argb >> 24);
+                list->AddImageRounded(ImGui::GetIO().Fonts->TexID, a, b, portrait[it.index].uv0,
+                    portrait[it.index].uv1, tint, r * 0.3f);
+                list->AddRect(a, b, IM_COL32(255, 255, 255, (it.argb >> 24) * 220u / 255u), r * 0.3f, 0, r * 0.08f);
+                break;
+            }
+            /* Stand-in until the game's portraits and suit icons are mapped. */
             if (it.sprite == RECOMP_CANVAS_SPRITE_SUIT) {
                 list->AddRectFilled(a, b, IM_COL32(255, 255, 255, 140), r * 0.36f);
                 list->AddRectFilled(ImVec2(centre.x - r * 0.5f, centre.y - r * 0.5f),

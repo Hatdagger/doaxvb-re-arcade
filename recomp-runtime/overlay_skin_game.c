@@ -4,6 +4,7 @@
 #include "overlay_skin_game.h"
 
 #include "game_font.h"
+#include "overlay_tga.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,19 +39,52 @@ static void dump_tga(const char *directory, unsigned sprite, const GameFontImage
     fclose(file);
 }
 
+static uint8_t *portrait_pixels[8];
+
+/* Portraits the user made (private/arcade-portraits/<Girl>.tga, from the
+   model viewer); never shipped. RECOMP_ARCADE_PORTRAITS names the folder;
+   otherwise it is looked for beside the build's private/ folder, the
+   working directory being a setup's imported-disc folder inside private/. */
+static unsigned load_portraits(void)
+{
+    static const char *const names[8] = {"Tina", "Kasumi", "Helena", "Leifang", "Ayane", "Hitomi", "Lisa", "Christie"};
+    const char *folders[4] = {getenv("RECOMP_ARCADE_PORTRAITS"), "../../arcade-portraits", "../arcade-portraits",
+        "private/arcade-portraits"};
+    unsigned loaded = 0u;
+    for (unsigned girl = 0u; girl < 8u; ++girl) {
+        for (unsigned f = 0u; f < 4u; ++f) {
+            if (folders[f] == NULL || folders[f][0] == '\0') continue;
+            char path[512];
+            snprintf(path, sizeof path, "%s/%s.tga", folders[f], names[girl]);
+            FILE *file = fopen(path, "rb");
+            if (file == NULL) continue;
+            uint8_t *data = NULL;
+            long size = 0;
+            if (fseek(file, 0, SEEK_END) == 0 && (size = ftell(file)) > 18 && size < 64L * 1024 * 1024 &&
+                fseek(file, 0, SEEK_SET) == 0 && (data = malloc((size_t)size)) != NULL &&
+                fread(data, 1, (size_t)size, file) == (size_t)size) {
+                uint32_t side = 0u;
+                if (recomp_overlay_read_portrait_tga(data, (size_t)size, 160u, &portrait_pixels[girl], &side)) {
+                    skin.portrait[girl].width = skin.portrait[girl].height = side;
+                    skin.portrait[girl].rgba = portrait_pixels[girl];
+                    ++loaded;
+                } else {
+                    fprintf(stderr, "[overlay] %s is not an uncompressed 24/32-bit TGA\n", path);
+                }
+            }
+            free(data);
+            fclose(file);
+            break;
+        }
+    }
+    if (loaded != 0u) fprintf(stderr, "[overlay] %u arcade portraits loaded\n", loaded);
+    return loaded;
+}
+
 static RecompOverlaySkinImage view(const GameFontImage *image)
 {
     RecompOverlaySkinImage out = {image->width, image->height, image->rgba};
     return out;
-}
-
-static void release(void)
-{
-    for (unsigned i = 0u; i < 2u * RECOMP_OVERLAY_SKIN_PIECES; ++i) {
-        free(pieces[i].rgba);
-        pieces[i].rgba = NULL;
-    }
-    game_font_free(&font);
 }
 
 const RecompOverlaySkin *recomp_overlay_game_skin(void)
@@ -60,11 +94,12 @@ const RecompOverlaySkin *recomp_overlay_game_skin(void)
     char error[256] = "";
 
     if (disc == NULL || disc[0] == '\0') disc = ".";
+    memset(&skin, 0, sizeof skin);
+    const unsigned portraits = load_portraits();
     if (!game_font_load(disc, &font, error, sizeof error)) {
         fprintf(stderr, "[overlay] the game's font was not loaded (%s); using a system font\n", error);
-        return NULL;
+        return portraits != 0u ? &skin : NULL;
     }
-    memset(&skin, 0, sizeof skin);
     skin.atlas = view(&font.atlas);
     for (unsigned code = 0u; code < 256u; ++code) {
         const GameFontGlyph *g = &font.glyphs[code];
@@ -85,8 +120,11 @@ const RecompOverlaySkin *recomp_overlay_game_skin(void)
     for (unsigned i = 0u; i < 2u * RECOMP_OVERLAY_SKIN_PIECES; ++i) {
         if (!game_font_sprite_image(&font, PANEL_FIRST_SPRITE + i, &pieces[i])) {
             fprintf(stderr, "[overlay] panel piece %u was not read; using drawn panels\n", PANEL_FIRST_SPRITE + i);
-            release();
-            return NULL;
+            /* The font still serves; the panels fall back to drawn ones. */
+            memset(skin.panel_fill, 0, sizeof skin.panel_fill);
+            memset(skin.panel_shadow, 0, sizeof skin.panel_shadow);
+            panels = NULL;
+            break;
         }
         const GameFontSprite *sprite = &font.sprites[PANEL_FIRST_SPRITE + i];
         fprintf(stderr, "[overlay] panel sprite %u (%s %u): %ux%u from (%d,%d)-(%d,%d) texture %d flags 0x%x\n",
