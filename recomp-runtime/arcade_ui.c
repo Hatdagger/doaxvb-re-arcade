@@ -245,23 +245,9 @@ static void team_name(Line *line, uint8_t girl, uint8_t partner)
 
 static void draw_title(RecompCanvas *c, const ArcadeUiView *v)
 {
-    /* The island flies around behind; the game's own logo stays the star.
-       Only a ribbon at the bottom: the coin prompt, the best score, credits. */
-    const float in = ease(v->frame, 20u, 40u);
-    banner(c, SCREEN_H - 92.0f, 56.0f, 0x7022B4E6u, 0xA00E6FA8u, in);
-    recomp_canvas_fill(c, SCREEN_W * 0.5f - 62.0f, SCREEN_H - 104.0f, 124.0f, 22.0f, 11.0f, with_alpha(CORAL, in),
-        with_alpha(0xFFE8457Au, in));
-    heading(c, SCREEN_W * 0.5f, SCREEN_H - 101.0f, 15.0f, RECOMP_CANVAS_CENTER, with_alpha(WHITE, in), "ARCADE");
-    if (in >= 1.0f) coin_prompt(c, v, SCREEN_H - 76.0f, 26.0f);
-    if (v->scores != NULL && v->scores->count != 0u) {
-        const ArcadeHighScore *best = &v->scores->entry[0];
-        Line line;
-        line_clear(&line);
-        put(put_number(put(&line, "HI  "), best->score), "  ");
-        put(&line, best->name);
-        text(c, 18.0f, SCREEN_H - 26.0f, 15.0f, RECOMP_CANVAS_LEFT, with_alpha(WHITE, in), line.text);
-    }
-    credits(c, v);
+    /* The island flies around behind with the game's own logo; only the
+       coin prompt blinks at the bottom centre, with nothing behind it. */
+    coin_prompt(c, v, SCREEN_H - 62.0f, 26.0f);
 }
 
 static void draw_high_scores(RecompCanvas *c, const ArcadeUiView *v)
@@ -504,16 +490,17 @@ static void draw_round_intro(RecompCanvas *c, const ArcadeUiView *v)
 
 static void draw_match(RecompCanvas *c, const ArcadeUiView *v)
 {
-    /* The game shows the match score itself; only the run, small, top centre. */
-    const float w = 230.0f, x = (SCREEN_W - w) * 0.5f;
-    recomp_canvas_fill(c, x, 8.0f, w, 24.0f, 12.0f, 0x90031A33u, 0x90031A33u);
+    /* The game shows the match score itself: the run's score sits at the
+       top centre and the round in the top right corner, with no backing. */
     Line line;
     line_clear(&line);
-    put_plain(put(put_plain(put(&line, "R"), v->round + 1u), "/"), ARCADE_ROUNDS);
-    text(c, x + 14.0f, 12.0f, 14.0f, RECOMP_CANVAS_LEFT, GOLD, line.text);
+    put_number(&line, v->score);
+    text(c, SCREEN_W * 0.5f, 10.0f, 18.0f, RECOMP_CANVAS_CENTER, WHITE, line.text);
     line_clear(&line);
-    put_number(put(&line, "SCORE "), v->score);
-    text(c, x + w - 14.0f, 12.0f, 14.0f, RECOMP_CANVAS_RIGHT, WHITE, line.text);
+    put_plain(put(put_plain(put(&line, "R"), v->round + 1u), "/"), ARCADE_ROUNDS);
+    RecompCanvasItem *round = recomp_canvas_text_at(c, SCREEN_W - 16.0f, 10.0f, 16.0f, RECOMP_CANVAS_RIGHT,
+        RECOMP_CANVAS_FONT_BODY, GOLD, INK_SOFT, line.text);
+    if (round != NULL) round->flags |= RECOMP_CANVAS_ANCHOR_RIGHT;
 }
 
 static void draw_round_clear(RecompCanvas *c, const ArcadeUiView *v)

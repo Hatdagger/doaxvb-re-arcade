@@ -83,7 +83,9 @@ void draw_canvas(ImDrawList *list, float width, float left, float top, float sy)
     for (uint32_t i = 0u; i < canvas.count; ++i) {
         const RecompCanvasItem &it = canvas.item[i];
         const char *text = it.text != RECOMP_CANVAS_NO_TEXT && it.text < canvas.text_used ? canvas.text + it.text : "";
-        const ImVec2 a(left + it.x * sy, top + it.y * sy), b(left + (it.x + it.w) * sy, top + (it.y + it.h) * sy);
+        /* Right-anchored items keep their distance from the window's edge. */
+        const float origin = (it.flags & RECOMP_CANVAS_ANCHOR_RIGHT) != 0u ? width - 640.0f * sy : left;
+        const ImVec2 a(origin + it.x * sy, top + it.y * sy), b(origin + (it.x + it.w) * sy, top + (it.y + it.h) * sy);
         switch (it.kind) {
         case RECOMP_CANVAS_FILL: {
             const float x0 = (it.flags & RECOMP_CANVAS_FULL_WIDTH) != 0u ? 0.0f : a.x;
