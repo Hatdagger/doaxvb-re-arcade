@@ -66,6 +66,18 @@ static void scene_callback(uint8_t scene, unsigned event)
     call(*recomp_memory_u32(0x002f5ed0u + (uint32_t)scene * 12u + event * 4u));
 }
 
+/* Arcade mode (RECOMP_ARCADE=1, as in arcade_adapter.c) skips the boot
+   logos. Read here directly so the runtime tests need no arcade adapter. */
+static bool skip_startup_movie(void)
+{
+    static int setting = -1;
+    if (setting < 0) {
+        const char *value = getenv("RECOMP_ARCADE");
+        setting = value != NULL && strcmp(value, "1") == 0;
+    }
+    return setting != 0;
+}
+
 static void startup_movie(void)
 {
     const uint32_t frame = *recomp_ebp_register();
@@ -77,7 +89,9 @@ static void startup_movie(void)
     call(0x000b4ea0u);
     *recomp_ebp_register() = frame;
     call(0x000b52a0u);
-    while (recomp_runtime.registers.eax == 0) {
+    /* Arcade mode skips the boot logos outright: stop the movie on its
+       first frame, as a button press would. */
+    while (recomp_runtime.registers.eax == 0 && !skip_startup_movie()) {
         bool input = (*recomp_memory_u32(0x005f2e78u) & 0xfu) != 0;
         for (unsigned port = 0; port < 4; ++port) {
             input |= (*recomp_memory_u32(0x005f3090u + port * 0x2cu) & 0xfff0u) != 0;

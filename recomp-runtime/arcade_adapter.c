@@ -58,9 +58,10 @@ enum {
     SCENE_ATTRACT = 2,
     SCENE_MENU = 3,
     SCENE_TITLE = 4,
-    /* The logos at boot: the storm and the Team NINJA logo. START skips
-       them, as it does on a console. */
-    SCENE_LOGOS = 8,
+    /* The attract movie that alternates with the title. It plays through
+       untouched; the boot logos are a movie loop before any scene and are
+       skipped in game_scene.c's startup_movie when arcade mode is on. */
+    SCENE_ATTRACT_MOVIE = 8,
 
     MENU_SCREEN = 0x009D9D80u,
     MENU_SCREEN_MAIN = 0,
@@ -883,9 +884,7 @@ void recomp_arcade_frame(void)
     case ARCADE_ATTRACT:
         /* Without a credit A leaves the title as START does, so hide every button. */
         hide = arcade_has_credit(&coins, &config) ? HIDE_NONE : HIDE_ALL;
-        if (scene == SCENE_LOGOS) {
-            auto_buttons = BUTTON_START;
-        } else if (scene == SCENE_MENU) {
+        if (scene == SCENE_MENU) {
             if (arcade_run_start(&run, &coins, &config)) {
                 ++progress.total_runs;
                 save_progress();
