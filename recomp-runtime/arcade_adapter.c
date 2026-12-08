@@ -145,6 +145,7 @@ enum {
     RESULTS_QUIT = 3,
     MATCH_OVER = 0x004D6FC8u,
     RESULTS_SHOW_FRAMES = 300,
+    GAME_OVER_FRAMES = 15 * 60, /* post-match screens never wait longer than 15 s */
     RESULTS_HOLD = 600,
 
     ITEM_TABLE = 0x003003E8u,
@@ -1056,8 +1057,9 @@ static bool coin_file(void)
 static void name_entry(void)
 {
     if (arcade_high_score_rank(&progress.scores, run.score) < 0) {
-        /* Not a high score: show it for a while, then end the run. */
-        if (++results_frames >= RESULTS_SHOW_FRAMES) {
+        /* Not a high score: GAME OVER for 15 s (A or START sooner), then
+           end the run. */
+        if (++results_frames >= GAME_OVER_FRAMES || pressed_a || (pressed_buttons & BUTTON_START) != 0u) {
             run.name.done = true;
         }
     } else {
@@ -1131,6 +1133,12 @@ void recomp_arcade_frame(void)
     }
     merge_wardrobe();
     store_answer();
+    /* Once answered, the results' wait can stick (seen at 1200 from the
+       second results of a session on): keep it at 0 until they close, in
+       every state, so GAME OVER's quit is not left waiting either. */
+    if (answered && scene == SCENE_MATCH && (int32_t)*recomp_memory_u32(RESULTS_WAIT) > 0) {
+        *recomp_memory_u32(RESULTS_WAIT) = 0u;
+    }
     menu_frames = scene == SCENE_MENU ? menu_frames + 1u : 0u;
 
     switch (run.state) {
@@ -1140,6 +1148,7 @@ void recomp_arcade_frame(void)
            and on the title it opens the picker over the turning island
            instead of the game's menus. */
         hide = arcade_has_credit(&coins, &config) ? HIDE_NONE : HIDE_ALL;
+        if (scene != SCENE_MATCH) answered = false; /* the last run's results are gone */
         if (scene == SCENE_TITLE && hide == HIDE_NONE && !game_select()) {
             hide = HIDE_ALL;
             if ((pressed_buttons & BUTTON_START) != 0u && arcade_run_start(&run, &coins, &config)) {
