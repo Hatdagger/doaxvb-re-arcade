@@ -64,6 +64,14 @@ enum {
        skipped in game_scene.c's startup_movie when arcade mode is on. */
     SCENE_ATTRACT_MOVIE = 8,
 
+    /* The title step (docs/title-idle.md): frames it has run, and the
+       frames left before it is left, which START sets. The title fades out
+       from frame 1740 and leaves at 1800; while the player picks the
+       counter is held below that so the island keeps turning. */
+    STEP_FRAMES = 0x004D994Cu,
+    STEP_LEAVING = 0x004D994Au,
+    TITLE_HOLD_FRAMES = 1500,
+
     MENU_SCREEN = 0x009D9D80u,
     MENU_SCREEN_MAIN = 0,
     MENU_SCREEN_EXHIBITION_SETUP = 2,
@@ -676,6 +684,18 @@ static void set_people(void)
     *recomp_memory(TEAM_HUMAN + TEAM_SIZE, 1u) = 0u;
 }
 
+/* Keeps the title (and the island turning behind the picker) up. */
+static void hold_title(void)
+{
+    if (*recomp_memory_u32(STEP_FRAMES) > TITLE_HOLD_FRAMES) *recomp_memory_u32(STEP_FRAMES) = TITLE_HOLD_FRAMES;
+}
+
+/* Leaves the title for the main menu, as START does (cpu_exhibition.c). */
+static void leave_title(void)
+{
+    if (*recomp_memory(STEP_LEAVING, 1u) == 0u) *recomp_memory(STEP_LEAVING, 1u) = 1u;
+}
+
 static void pick_team(void)
 {
     const uint8_t taken = pick_step == 0u ? ARCADE_NO_GIRL : picked_girl;
@@ -875,7 +895,7 @@ static ArcadeUiScreen pick_screen(uint8_t scene)
         }
         return attract_page();
     case ARCADE_SELECT:
-        if (scene != SCENE_MENU || game_select()) return ARCADE_UI_NONE;
+        if ((scene != SCENE_MENU && scene != SCENE_TITLE) || game_select()) return ARCADE_UI_NONE;
         return pick_step == 0u ? ARCADE_UI_PICK_GIRL : ARCADE_UI_PICK_PARTNER;
     case ARCADE_MATCH:
         if (scene != SCENE_MATCH) return ARCADE_UI_NONE;
@@ -929,7 +949,9 @@ static void show(uint8_t scene)
         view.cursor = pick_cursor;
         view.seconds_total = PICK_SECONDS;
         view.seconds_left = pick_seconds_left();
-        view.cover = true; /* the main menu behind is not part of the look */
+        /* Over the title the turning island shows through; the main menu
+           (the fallback) is covered. */
+        view.cover = scene != SCENE_TITLE;
         view.ratings_known = girl_ratings(pick_cursor, view.rating);
     }
     if (cast.valid) {
@@ -1075,9 +1097,19 @@ void recomp_arcade_frame(void)
 
     switch (run.state) {
     case ARCADE_ATTRACT:
-        /* Without a credit A leaves the title as START does, so hide every button. */
+        /* Without a credit A leaves the title as START does, so hide every
+           button. With one, START leaves the movie or demo for the title,
+           and on the title it opens the picker over the turning island
+           instead of the game's menus. */
         hide = arcade_has_credit(&coins, &config) ? HIDE_NONE : HIDE_ALL;
-        if (scene == SCENE_MENU) {
+        if (scene == SCENE_TITLE && hide == HIDE_NONE && !game_select()) {
+            hide = HIDE_ALL;
+            if ((pressed_buttons & BUTTON_START) != 0u && arcade_run_start(&run, &coins, &config)) {
+                begin_pick();
+                ++progress.total_runs;
+                save_progress();
+            }
+        } else if (scene == SCENE_MENU) {
             if (arcade_run_start(&run, &coins, &config)) {
                 begin_pick();
                 ++progress.total_runs;
@@ -1090,14 +1122,24 @@ void recomp_arcade_frame(void)
     case ARCADE_SELECT:
         hide = HIDE_ALL;
         if (scene == SCENE_TITLE) {
-            auto_buttons = BUTTON_START; /* back on the title: the run's credit still holds */
+            if (game_select()) {
+                auto_buttons = BUTTON_START; /* back on the title: the run's credit still holds */
+            } else {
+                hold_title();
+                pick_team();
+            }
         } else if (scene == SCENE_MENU) {
             if (game_select()) walk_menus();
             else pick_team();
         }
         break;
     case ARCADE_MATCH:
-        if (scene == SCENE_MENU) {
+        if (scene == SCENE_TITLE) {
+            /* Picked on the title: leave it for the menus as START would;
+               the round starts from the main menu under the transition. */
+            hide = HIDE_ALL;
+            leave_title();
+        } else if (scene == SCENE_MENU) {
             hide = HIDE_ALL;
             result_taken = false;
             answered = false;

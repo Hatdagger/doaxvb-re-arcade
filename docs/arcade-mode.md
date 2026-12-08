@@ -15,13 +15,15 @@ without the game; `arcade_adapter.c` drives the game from them.
    credit START does nothing there. With `RECOMP_ARCADE=1` the boot logos
    are skipped outright; the attract movie plays through with the coin
    prompt over it.
-2. The game's menus are not used. The game sits on its main menu with every
-   button hidden while arcade mode's own picker asks for your girl, then
-   your partner (left and right move, A or START confirms, B goes back a
+2. The game's menus are not used. START on the title (with a credit) opens
+   arcade mode's own picker over the turning island, with the title held
+   up (its step counter at `0x4D994C` kept below the fade) and every button
+   hidden from the game. It asks for your girl, then your partner (left and right move, A or START confirms, B goes back a
    step; each step picks itself after 20 seconds). Arcade mode then writes
    the players as One Player's confirm does (you in slot 0 on port 0, your
-   partner in slot 2), casts the round's opponents and court, and starts the
-   match straight from the main menu. Swimsuits are any the girl can wear
+   partner in slot 2), leaves the title as START does (`0x4D994A`), casts
+   the round's opponents and court, and starts the match straight from the
+   main menu, which shows only for a moment. Swimsuits are any the girl can wear
    for now. `RECOMP_ARCADE_GAME_SELECT=1` brings back the old walk through
    Exhibition, One Player and the game's character select.
 3. Each round's points to win follow the ladder below; a small overlay shows
