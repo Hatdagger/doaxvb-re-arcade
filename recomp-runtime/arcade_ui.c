@@ -1137,7 +1137,7 @@ static unsigned scene_spike(RecompCanvas *c, const Court *k, uint32_t frame, flo
 
 static uint8_t ladder_points(const ArcadeUiView *v, unsigned round)
 {
-    static const uint8_t fallback[ARCADE_ROUNDS] = {7u, 7u, 9u, 9u, 11u, 15u, 15u, 15u}; /* regular run */
+    static const uint8_t fallback[ARCADE_ROUNDS] = {7u, 7u, 7u, 7u, 11u, 11u, 11u, 11u}; /* regular run */
     if (v->config != NULL && v->config->ladder[round].points_to_win != 0u) {
         return v->config->ladder[round].points_to_win;
     }

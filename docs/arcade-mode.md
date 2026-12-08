@@ -64,8 +64,8 @@ limiting them to unlocked ones waits for a release.
 
   | Length | Points to win | Opponents by round |
   | --- | --- | --- |
-  | Short (3) | 7, 9, 11 | UU, UN, CN |
-  | Regular (6) | 7, 7, 9, 9, 11, 15 | UU, UN, UN, NN, CU, CN |
+  | Short (3) | 7, 7, 7 | UU, UN, CN |
+  | Regular (6) | 7, 7, 7, 7, 11, 11 | UU, UN, UN, NN, CU, CN |
   | Extended (8) | 7, 7, 7, 9, 9, 11, 11, 15 | UU, UU, UN, UN, UN, NN, CU, CN |
 
   (U Unwilling, N Normal, C Confident.)

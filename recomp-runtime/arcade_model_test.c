@@ -56,7 +56,7 @@ static int test_coins(void)
 static int test_lengths(void)
 {
     static const uint8_t lengths[3] = {ARCADE_ROUNDS_SHORT, ARCADE_ROUNDS_REGULAR, ARCADE_ROUNDS};
-    static const uint8_t finals[3] = {11, 15, 15};
+    static const uint8_t finals[3] = {7, 11, 15};
     ArcadeConfig config;
     ArcadeCoins coins;
     ArcadeRun run;

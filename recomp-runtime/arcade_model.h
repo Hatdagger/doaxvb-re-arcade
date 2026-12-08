@@ -75,7 +75,7 @@ typedef enum ArcadeTimeOfDay { ARCADE_MORNING = 0, ARCADE_AFTERNOON = 1, ARCADE_
    easy, longer matches towards the end, one Confident opponent at most and
    only in the last two rounds. */
 void arcade_config_default(ArcadeConfig *config);
-/* Run length and its ladder: 3 rounds 7/9/11, 6 rounds 7/7/9/9/11/15,
+/* Run length and its ladder: 3 rounds 7/7/7, 6 rounds 7/7/7/7/11/11,
    8 rounds 7/7/7/9/9/11/11/15. Each starts with two Unwilling opponents
    and ends on Confident + Normal; never two Confident. Any other count
    gives the regular 6. */

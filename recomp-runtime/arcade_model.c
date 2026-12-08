@@ -29,10 +29,10 @@ void arcade_config_set_rounds(ArcadeConfig *config, uint8_t rounds)
         {9, {U, N}, G}, {11, {N, N}, G}, {11, {C, U}, G}, {15, {C, N}, G},
     };
     static const ArcadeRoundSetup regular[ARCADE_ROUNDS_REGULAR] = {
-        {7, {U, U}, C}, {7, {U, N}, G}, {9, {U, N}, G}, {9, {N, N}, G}, {11, {C, U}, G}, {15, {C, N}, G},
+        {7, {U, U}, C}, {7, {U, N}, G}, {7, {U, N}, G}, {7, {N, N}, G}, {11, {C, U}, G}, {11, {C, N}, G},
     };
     static const ArcadeRoundSetup shorter[ARCADE_ROUNDS_SHORT] = {
-        {7, {U, U}, C}, {9, {U, N}, G}, {11, {C, N}, G},
+        {7, {U, U}, C}, {7, {U, N}, G}, {7, {C, N}, G},
     };
     const ArcadeRoundSetup *ladder = regular;
 
