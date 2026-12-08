@@ -81,6 +81,7 @@ static ArcadeSuitCatalog catalog;
 static uint32_t held, pressed, random_state = 0x1234567u, now_ms, select_frames;
 static uint32_t timer; /* frames left on the current screen's clock */
 static uint8_t attract_page;
+static bool movie; /* the title page is over the attract movie */
 static bool forced_result, forced_win;
 
 static uint32_t next_random(void)
@@ -93,6 +94,7 @@ static uint32_t next_random(void)
 
 static void go(ArcadeUiScreen screen, uint32_t seconds)
 {
+    movie = false;
     view.screen = screen;
     view.frame = 0u;
     timer = seconds * FPS;
@@ -263,7 +265,10 @@ enum { PREVIEW_MOVIE = 99, MOVIE_FRAMES = 600 };
 static void attract_next(void)
 {
     attract_page = (uint8_t)((attract_page + 1u) % 4u);
-    if (attract_page == 3u) go(ARCADE_UI_NONE, 0u);
+    if (attract_page == 3u) {
+        go(ARCADE_UI_TITLE, 0u);
+        movie = true;
+    }
     if (attract_page == 0u) go(ARCADE_UI_TITLE, 0u);
     if (attract_page == 1u) go(ARCADE_UI_HIGH_SCORES, 0u);
     if (attract_page == 2u) {
@@ -295,7 +300,6 @@ static void operator_change(int direction)
 static void step(void)
 {
     switch (view.screen) {
-    case ARCADE_UI_NONE:
     case ARCADE_UI_TITLE:
     case ARCADE_UI_HIGH_SCORES:
     case ARCADE_UI_UNLOCKS:
@@ -314,7 +318,7 @@ static void step(void)
         } else {
             select_frames = 0u;
         }
-        if (view.frame >= (view.screen == ARCADE_UI_UNLOCKS ? 720u : view.screen == ARCADE_UI_NONE ? MOVIE_FRAMES : 480u)) {
+        if (view.frame >= (view.screen == ARCADE_UI_UNLOCKS ? 720u : movie ? MOVIE_FRAMES : 480u)) {
             attract_next();
         }
         break;
@@ -450,7 +454,7 @@ EXPORT void preview_jump(uint32_t screen)
         view.cleared = true;
         break;
     case ARCADE_UI_OPERATOR: view.cursor = 0u; go(ARCADE_UI_OPERATOR, 0u); break;
-    case PREVIEW_MOVIE: attract_page = 3u; arcade_run_reset(&run); go(ARCADE_UI_NONE, 0u); break;
+    case PREVIEW_MOVIE: attract_page = 3u; arcade_run_reset(&run); go(ARCADE_UI_TITLE, 0u); movie = true; break;
     case ARCADE_UI_UNLOCKS: attract_page = 2u; go(ARCADE_UI_UNLOCKS, 0u); break;
     case ARCADE_UI_HIGH_SCORES: attract_page = 1u; go(ARCADE_UI_HIGH_SCORES, 0u); view.highlight = -1; break;
     default: attract_page = 0u; arcade_run_reset(&run); go(ARCADE_UI_TITLE, 0u); break;
@@ -461,6 +465,7 @@ EXPORT uint32_t preview_screen(void) { return view.screen; }
 
 EXPORT uint32_t preview_scene(void)
 {
+    if (movie && view.screen == ARCADE_UI_TITLE) return SCENE_MOVIE;
     switch (view.screen) {
     case ARCADE_UI_TITLE: case ARCADE_UI_HIGH_SCORES: case ARCADE_UI_UNLOCKS: return SCENE_ISLAND;
     case ARCADE_UI_PICK_GIRL: case ARCADE_UI_PICK_PARTNER: return SCENE_AIRPLANE;
@@ -468,7 +473,6 @@ EXPORT uint32_t preview_scene(void)
     case ARCADE_UI_BONUS_HOPPING: return SCENE_POOL;
     case ARCADE_UI_BONUS_BET: case ARCADE_UI_BONUS_PAYOUT: return SCENE_CASINO;
     case ARCADE_UI_NAME_ENTRY: case ARCADE_UI_GAME_OVER: return SCENE_BEACH;
-    case ARCADE_UI_NONE: return SCENE_MOVIE;
     default: return SCENE_NONE;
     }
 }

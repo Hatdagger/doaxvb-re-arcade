@@ -148,7 +148,7 @@ window after the game's frame, so the game never reads it back.
 | Name entry, game over | beach after the ending | rank, score, three letter boxes; the girl stays visible in the middle |
 | Operator | none | coins per credit, free play, continue time, suits per round, resets, bookkeeping |
 
-The attract pages show only while the island flies around; the logos and attract movies play with no overlay at all, and each fly-around starts on the title page. No screen offers quit or back-out. Portraits and swimsuit icons are sprite
+The high score and unlock pages show only while the island flies around; over the attract movie only the coin prompt blinks, and each fly-around starts on the title page. No screen offers quit or back-out. Portraits and swimsuit icons are sprite
 slots: until their textures are mapped from the user's disc, the painter
 draws a coloured disc or tile. With arcade mode on, the runner names
 `recomp_overlay_game_skin()` (`overlay_skin_game.c`) as the overlay's skin
