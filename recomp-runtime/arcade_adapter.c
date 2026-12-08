@@ -146,6 +146,7 @@ enum {
     BUTTON_UP = 0x0001,
     BUTTON_DOWN = 0x0002,
     BUTTON_START = 0x0010,
+    BUTTON_BACK = 0x0020,
     ANALOG_A = 0,
     ANALOG_B = 1,
     ANALOG_PRESSED = 0x80,
@@ -227,7 +228,7 @@ bool recomp_arcade_sample(uint32_t port, RecompInputGamepad *gamepad)
 
         *gamepad = idle;
     } else if (hide == HIDE_START) {
-        gamepad->buttons &= (uint16_t)~BUTTON_START;
+        gamepad->buttons &= (uint16_t)~(BUTTON_START | BUTTON_BACK);
     }
     if (port == 0u) {
         if (auto_buttons == 0u && !auto_a) {
@@ -915,7 +916,9 @@ void recomp_arcade_frame(void)
         } else if (scene == SCENE_MATCH) {
             match_asked = false;
             if (!result_taken) {
-                hide = HIDE_NONE;
+                /* Play, but START and BACK would open the pause menu, whose
+                   quit option leaves the run: the cabinet has no way out. */
+                hide = HIDE_START;
                 set_points();
                 if (*recomp_memory_u32(RESULTS_OPEN) != 0u && mem8(MATCH_OVER) == 0u &&
                     (mem8(TEAM_WON) != 0u || mem8(TEAM_WON + 1u) != 0u)) {
