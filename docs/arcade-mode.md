@@ -92,6 +92,10 @@ limiting them to unlocked ones waits for a release.
 - **Bonus stages** scale with the length (`arcade_bonus_after_round`):
   short, Hopping after round 2; regular, Hopping after 2 and the casino
   after 4; extended, Hopping after 4 and the casino after 6.
+- **Casino bonus.** The stake is the run's score so far, and a loss never
+  costs anything. The player chooses: all of it on one hand, or split into
+  three equal hands played in turn. Each hand's winnings are added to the
+  score.
 
 - **Continue.** A lost match shows a 10 second countdown. START with a credit
   retries the same round, keeping the score less an optional penalty. The
