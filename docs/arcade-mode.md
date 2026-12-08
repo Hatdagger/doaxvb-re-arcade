@@ -466,6 +466,65 @@ girls first, then one either lacks:
   the top tier opens on any trip once every cheaper shared suit is owned.
 - **Gift-only suits** come after every shared suit the girl can get.
 
+## Finale shore shot
+
+The end screen (name entry, accomplishments, credits) sits over a still
+camera facing the sea at sunset. Headless probe, 8 Dec 2026: an arcade
+round 1 with every court's stage byte in the court table set to the stage
+under test, then the free camera held at a fixed pose. One run per stage.
+Forced state is a hypothesis; the poses below were checked only by
+screenshot.
+
+- **Holding a pose from code.** In the free camera's camera build hook
+  (`build_camera()`, `free_camera_adapter.c`), with the camera active and
+  started: write `state.camera.position`, then
+  `recomp_free_camera_look_at(&state.camera, target)`, and optionally
+  `state.camera.fov`, every build. The free camera's own write puts it into
+  the game's camera object (`0x41A800`, eye `+0x180`, target `+0x190`, fov
+  `+0x1B0`). A finale would add a small call, such as
+  `recomp_free_camera_hold(eye, target, fov)`, that turns the camera on and
+  keeps the pose until it is released.
+- **Hiding the HUD and the panel.** `recomp_scene_freeze_set_overlay_hidden(true)`
+  declines the overlay task `0x8A970` (score, portraits, captions), and
+  `state.panel_hidden = true` hides the free camera's own panel. Both held
+  for the whole probe; the runtime screenshot never includes the panel.
+  The arcade overlay (`arcade_ui_draw()`) draws on top, so our text still
+  shows.
+- **Waves while frozen.** `recomp_scene_freeze_set(true)` keeps only the
+  drawing tasks (`0xB42B0` and the overlay) running. The sea, the clouds
+  and the palm fronds kept moving while frozen: two frames 1.5 s apart
+  differed over the sea as much as when not frozen. The girls held their
+  places (a small change in their area, not yet told apart from idle
+  motion). So freezing the match gives a still scene with live water.
+
+| Stage | Place | Eye (x y z) | Target (x y z) | View |
+| --- | --- | --- | --- | --- |
+| 5 | Zack Island beach, evening | 6 1.6 -2 | -4 1.0 40 | Sun low over the sea, rock spires left, one palm, waves on the sand |
+| 5 | Zack Island beach, evening | 0 2.5 -12 | 0 1.0 40 | The net in front of the sea, the four girls, palms, what looks like a spare ball on the sand |
+| 7 | Private Beach, evening | 0 2.5 -12 | 0 1.5 40 | The net with vines, the sea, the sunset through the rock arch |
+| 12 | Sunset court in the sea | 0 1.6 -20 | 0 1.2 40 | The net standing in shallow water, sunset clouds; no shore |
+
+Fov is left at the game's value (0.47 to 0.62). +z faces the sea on both
+beach stages. The game's own match camera at the start of stage 5 sits at
+eye (-6.5, 1.6, -7.7) looking at (-1.2, 1.5, -3.4).
+
+- **Stage 12** is not in the court table: the arcade never plays it. It is
+  a court out in the shallows, with water all round, so it gives no shore
+  line. Stages 5 and 7 are the evening courts 2 and 5.
+- **Props already in the stage.** Stage 5: the net, palms, thatched huts
+  and umbrellas, red loungers, a boat at the waterline, rocks, and what looks like a
+  second ball on the sand right of the court (not checked). Stage 7: the net on vine-wrapped
+  posts, palms, rocks along the waterline, the arch. Stage 12: only the net.
+- **Ball.** Before the serve the server holds the ball, so a frozen serve
+  keeps it still in her hands. Writing the translation of the matrix at
+  `0x4D5680` while frozen did not move any ball, so it is not the matrix
+  the ball draws with (or it is rebuilt each draw). Placing a ball freely
+  needs the ball's draw call found and its world matrix set there.
+- **Players.** Not tried here. The model viewer hides a girl by moving her
+  skeleton 100 units below the ground after the skeleton build
+  (`0xB01E0`); the same could hide three girls and keep the run's girl, or
+  all four for an empty shore.
+
 ## Open work
 
 - The ending movie: call `0xB4EA0` with eax = 8 and check that it returns
