@@ -1166,6 +1166,10 @@ static void show(uint8_t scene)
         view.cleared = true;
         view.cover = true;
     }
+    if (run.state == ARCADE_ATTRACT && config.clean_attract &&
+        (scene == SCENE_ATTRACT_MOVIE || scene == SCENE_ATTRACT)) {
+        view.cover = true;
+    }
     if (screen == ARCADE_UI_OPERATOR) {
         view.cursor = operator_row;
         view.cover = true;
@@ -1407,6 +1411,14 @@ void recomp_arcade_frame(void)
         }
         if (scene == SCENE_ATTRACT_MOVIE && (pressed_buttons & BUTTON_START) != 0u) {
             movie_skip_frames = MOVIE_SKIP_FRAMES;
+        }
+        if (config.clean_attract && (scene == SCENE_ATTRACT_MOVIE || scene == SCENE_ATTRACT)) {
+            /* Clean attract: the game's own START skip (auto presses are
+               pulsed) sends the attract movie and the CPU demo straight
+               back to the island; the overlay covers the frames before it
+               lands. */
+            hide = HIDE_ALL;
+            auto_buttons = BUTTON_START;
         }
         if (movie_skip_frames > 0u) {
             --movie_skip_frames;
