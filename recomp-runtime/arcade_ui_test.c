@@ -304,10 +304,10 @@ int main(void)
         check(saw_notice, "the credits carry the fan project notice");
     }
     check(arcade_ui_credits_frames() > 40u * 60u && arcade_ui_credits_frames() < 120u * 60u, "the roll is about a minute");
-    view.frame = arcade_ui_credits_frames() - 120u;
+    view.frame = 8u * 60u; /* the card leads, right after name entry */
     arcade_ui_draw(&view, &canvas);
     check(shows("FINAL SCORE") && shows("1,234,000") && shows("SWIMSUITS WON") && shows("NONE!") && !shows("STARRING"),
-        "the roll ends on the run's accomplishments");
+        "the credits open on the run's accomplishments");
 
     /* The unlock grid lists only what is owned, signed, then what is left. */
     {
