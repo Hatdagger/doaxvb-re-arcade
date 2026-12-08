@@ -85,6 +85,18 @@ static int test_lengths(void)
             ++times[arcade_round_time_of_day(n, (uint8_t)r)];
             if (r > 0) CHECK(arcade_round_time_of_day(n, (uint8_t)r) >= arcade_round_time_of_day(n, (uint8_t)(r - 1)));
         }
+        {
+            unsigned hopping = 0, casino = 0;
+
+            for (uint8_t c = 0; c <= n; ++c) {
+                const ArcadeBonus b = arcade_bonus_after_round(n, c);
+
+                hopping += b == ARCADE_BONUS_HOPPING;
+                casino += b == ARCADE_BONUS_CASINO;
+                if (b != ARCADE_BONUS_NONE) CHECK(c >= 1 && c < n); /* never after the last round */
+            }
+            CHECK(hopping == 1 && casino == (n == 3 ? 0u : 1u));
+        }
         if (n == 3) CHECK(times[0] == 1 && times[1] == 1 && times[2] == 1);
         if (n == 6) CHECK(times[0] == 2 && times[1] == 2 && times[2] == 2);
         if (n == 8) CHECK(times[0] == 3 && times[1] == 3 && times[2] == 2);

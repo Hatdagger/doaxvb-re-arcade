@@ -70,6 +70,10 @@ limiting them to unlocked ones waits for a release.
 
   (U Unwilling, N Normal, C Confident.)
 
+- **Bonus stages** scale with the length (`arcade_bonus_after_round`):
+  short, Hopping after round 2; regular, Hopping after 2 and the casino
+  after 4; extended, Hopping after 4 and the casino after 6.
+
 - **Continue.** A lost match shows a 10 second countdown. START with a credit
   retries the same round, keeping the score less an optional penalty. The
   countdown running out ends the run.

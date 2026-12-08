@@ -55,6 +55,15 @@ ArcadeTimeOfDay arcade_round_time_of_day(uint8_t rounds, uint8_t round)
     return (ArcadeTimeOfDay)regular[round < ARCADE_ROUNDS_REGULAR ? round : ARCADE_ROUNDS_REGULAR - 1u];
 }
 
+ArcadeBonus arcade_bonus_after_round(uint8_t rounds, uint8_t cleared)
+{
+    if (rounds == ARCADE_ROUNDS) {
+        return cleared == 4u ? ARCADE_BONUS_HOPPING : cleared == 6u ? ARCADE_BONUS_CASINO : ARCADE_BONUS_NONE;
+    }
+    if (rounds == ARCADE_ROUNDS_SHORT) return cleared == 2u ? ARCADE_BONUS_HOPPING : ARCADE_BONUS_NONE;
+    return cleared == 2u ? ARCADE_BONUS_HOPPING : cleared == 4u ? ARCADE_BONUS_CASINO : ARCADE_BONUS_NONE;
+}
+
 static uint8_t run_length(uint8_t rounds)
 {
     return rounds == ARCADE_ROUNDS || rounds == ARCADE_ROUNDS_SHORT ? rounds : ARCADE_ROUNDS_REGULAR;
