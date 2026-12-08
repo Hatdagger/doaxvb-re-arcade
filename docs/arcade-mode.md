@@ -365,6 +365,18 @@ Forced state is a hypothesis: each item needs a played match to confirm.
   the log; the screenshots taken missed it). Writing 0 to the results wait
   should close the results early, as in Exhibition.
 
+## Credits finale: the flow
+
+A full clear: the run's suits are shared, then name entry (when the run
+ranks or unlocked a suit first), so the winner can sign and walk away. The
+unlocks are signed and the run finished; then the credits roll on their own
+for `arcade_ui_credits_frames()` (the recap card first, then the roll with
+its QR pause), and the high score page follows with the new rank lit. START
+or A skips the rest. The adapter keeps a copy of the run for the recap card,
+since finishing resets it. Until the shore shot is wired, the finale covers
+the match's results, which stay up behind it (the title's attract movie
+would play its sound); the results are quit when the finale ends.
+
 ## Credits finale: what is on the disc
 
 For a full-clear finale that rolls credits over the ending song instead of

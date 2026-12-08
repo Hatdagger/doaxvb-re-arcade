@@ -988,6 +988,12 @@ enum {
 static ArcadeUiScreen ui_screen;
 /* The operator menu: F2 (the service switch) while nothing is played. */
 static bool operator_open;
+/* A full clear's finale, after name entry: the credits, then the high
+   scores with the new rank lit. The run is reset by then; `finale` keeps
+   the copy the recap card shows. */
+static ArcadeRun finale;
+static int finale_rank = -1;
+static uint32_t finale_frames, finale_scores_frames;
 static uint8_t operator_row;
 static bool service_pressed, service_held; /* F2 went down this frame; is down */
 static uint32_t ui_frame, attract_frame, skip_frames;
@@ -1039,6 +1045,8 @@ static ArcadeUiScreen attract_page(void)
 static ArcadeUiScreen pick_screen(uint8_t scene)
 {
     if (operator_open) return ARCADE_UI_OPERATOR;
+    if (run.state == ARCADE_ATTRACT && finale_frames > 0u) return ARCADE_UI_CREDITS;
+    if (run.state == ARCADE_ATTRACT && finale_scores_frames > 0u) return ARCADE_UI_HIGH_SCORES;
     switch (run.state) {
     case ARCADE_ATTRACT:
         /* The score and unlock pages only over the island fly-around; the
@@ -1144,6 +1152,20 @@ static void show(uint8_t scene)
         view.prize = last_prize;
         view.new_suit = last_award;
     }
+    if (screen == ARCADE_UI_CREDITS || (screen == ARCADE_UI_HIGH_SCORES && finale_scores_frames > 0u)) {
+        /* The recap card shows the run just played, which is reset by now.
+           Covered until the shore shot is wired (docs: Credits finale). */
+        view.score = finale.score;
+        view.girl = finale.girl;
+        view.partner = finale.partner;
+        view.rounds = finale.rounds;
+        view.round = finale.round;
+        view.suits_won = finale.awarded_count;
+        view.continues = finale.continues;
+        view.highlight = finale_rank;
+        view.cleared = true;
+        view.cover = true;
+    }
     if (screen == ARCADE_UI_OPERATOR) {
         view.cursor = operator_row;
         view.cover = true;
@@ -1200,12 +1222,25 @@ static void name_entry(void)
         if (pressed_b) arcade_name_input(&run.name, ARCADE_NAME_BACK);
     }
     if (run.name.done && !answered) {
+        const bool cleared = run.rounds != 0u && arcade_run_cleared(&run) >= run.rounds;
+
         if (arcade_run_wants_name(&run, &progress.scores)) arcade_run_sign_unlocks(&run, progress.unlocked_by);
+        if (cleared) finale = run;
         const int rank = arcade_run_finish(&run, &progress.scores);
 
         fprintf(stderr, "[arcade] run over, rank %d\n", rank);
         save_progress();
-        answer_results(RESULTS_QUIT);
+        if (cleared) {
+            /* The winner has signed and may walk away: the credits roll on
+               their own, then the scores. The results stay up behind them
+               (not the title, whose attract movie would play its sound)
+               until the finale ends. */
+            finale_rank = rank;
+            finale_frames = arcade_ui_credits_frames();
+            finale_scores_frames = 0u;
+        } else {
+            answer_results(RESULTS_QUIT);
+        }
     }
 }
 
@@ -1315,6 +1350,31 @@ void recomp_arcade_frame(void)
 
         service_pressed = down && !service_held;
         service_held = down;
+    }
+    if (run.state == ARCADE_ATTRACT && (finale_frames > 0u || finale_scores_frames > 0u)) {
+        /* START or A skips the rest (a coin still credits as usual, and on
+           free play counts as START), so the cabinet is never held by
+           someone else's credits. */
+        const bool skip = (pressed_buttons & BUTTON_START) != 0u || pressed_a;
+
+        hide = HIDE_ALL;
+        if (finale_frames > 0u) {
+            if (skip) {
+                finale_frames = 0u;
+            } else if (--finale_frames == 0u) {
+                finale_scores_frames = ATTRACT_SCORES_FRAMES;
+            }
+        } else if (skip || --finale_scores_frames == 0u) {
+            finale_scores_frames = 0u;
+        }
+        if (finale_frames == 0u && finale_scores_frames == 0u) {
+            if (!answered) answer_results(RESULTS_QUIT); /* on to the title */
+        } else {
+            hold_results();
+        }
+        mask_results(scene == SCENE_MATCH);
+        show(scene);
+        return;
     }
     if (operator_open) {
         operator_menu();
