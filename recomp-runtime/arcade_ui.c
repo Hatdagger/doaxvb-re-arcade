@@ -836,10 +836,9 @@ static void draw_payout(RecompCanvas *c, const ArcadeUiView *v)
 
 static void draw_name_entry(RecompCanvas *c, const ArcadeUiView *v)
 {
-    /* The run's girl stands on the beach behind: the top and bottom thirds
-       only, the middle left clear. */
+    /* The beach stays in view: outlined lettering at the top, one card
+       low down, the middle left clear. */
     const float in = ease(v->frame, 0u, 24u);
-    banner(c, 26.0f, 66.0f, 0xB022B4E6u, 0xC00A4F86u, in);
     heading(c, SCREEN_W * 0.5f, 34.0f, 40.0f, RECOMP_CANVAS_CENTER, with_alpha(v->cleared ? GOLD : WHITE, in),
         v->cleared ? "CONGRATULATIONS!" : "GAME OVER");
     Line line;
@@ -849,7 +848,8 @@ static void draw_name_entry(RecompCanvas *c, const ArcadeUiView *v)
 
     const float a = ease(v->frame, 20u, 24u);
     const float x = 70.0f, y = 300.0f, w = 500.0f, h = 140.0f;
-    panel(c, x, y, w, h, a);
+    /* As light as the finale's recap card, so the shore shows through. */
+    recomp_canvas_panel(c, x, y, w, h, 16.0f, with_alpha(0xC8FFFFFFu, a), with_alpha(0xB8D5F1FAu, a));
     line_clear(&line);
     put_plain(put(&line, "RANK "), (uint32_t)(v->rank + 1));
     heading(c, x + 24.0f, y + 14.0f, 28.0f, RECOMP_CANVAS_LEFT, with_alpha(CORAL, a), line.text);
@@ -1369,11 +1369,11 @@ static void draw_lesson(RecompCanvas *c, const ArcadeUiView *v)
 
 /* ---- Credits ---------------------------------------------------------------------- */
 
-/* A full clear ends with the credits over a beach scene while the ending
-   song plays: the run's recap, the cast, who made what, then the final
-   score for a few seconds (arcade_ui_credits_frames in all). The song
-   runs on under name entry. Only the middle column carries text, over a
-   light shade, so the scene shows either side. */
+/* A full clear ends on a still shot of the shore while the ending song
+   plays: the credits roll up (the team, the cast, who made what), then
+   the run's accomplishments settle in the middle (arcade_ui_credits_frames
+   in all), then name entry. Nothing but outlined text and one light card,
+   so the calm scene stays in view. */
 
 typedef enum CreditKind { CREDIT_GAP = 0, CREDIT_HEADING, CREDIT_LINE, CREDIT_SMALL, CREDIT_CAST, CREDIT_TEAM,
     CREDIT_TRIP } CreditKind;
@@ -1384,8 +1384,6 @@ typedef struct Credit {
 } Credit;
 
 static const Credit credits_roll[] = {
-    {CREDIT_HEADING, "YOUR TRIP"},
-    {CREDIT_TRIP, NULL},
     {CREDIT_TEAM, NULL},
     {CREDIT_GAP, NULL},
     {CREDIT_HEADING, "STARRING"},
@@ -1412,7 +1410,7 @@ static const Credit credits_roll[] = {
 
 /* Pixels a second: an easy read. */
 static const float CREDITS_SPEED = 32.0f;
-enum { CREDITS_HOLD_FRAMES = 8 * FPS };
+enum { CREDITS_HOLD_FRAMES = 12 * FPS };
 
 /* Fade near the top and bottom of the window. */
 static float credit_edge(float y)
@@ -1424,7 +1422,7 @@ static float credit_edge(float y)
 static void credit_text(RecompCanvas *c, float x, float y, float size, RecompCanvasAlign align, uint32_t color,
     float a, const char *s)
 {
-    recomp_canvas_text_at(c, x, y, size, align, RECOMP_CANVAS_FONT_BODY, with_alpha(color, a), with_alpha(INK_SOFT, a), s);
+    recomp_canvas_text_at(c, x, y, size, align, RECOMP_CANVAS_FONT_BODY, with_alpha(color, a), with_alpha(INK, a), s);
 }
 
 static float credit_height(uint8_t kind)
@@ -1522,15 +1520,7 @@ static void draw_credits(RecompCanvas *c, const ArcadeUiView *v)
 {
     const uint32_t roll_frames = credits_roll_frames();
     const uint32_t all_frames = roll_frames + CREDITS_HOLD_FRAMES;
-    /* A soft shade down the middle keeps the text readable over the sand
-       and leaves the scene clear at the sides. */
-    const float in = ease(v->frame, 0u, 60u);
     const float out = 1.0f - ease(v->frame, all_frames - 30u, 30u);
-    static const float widths[3] = {420.0f, 340.0f, 260.0f};
-    for (unsigned i = 0u; i < 3u; ++i) {
-        recomp_canvas_fill(c, SCREEN_W * 0.5f - widths[i] * 0.5f, 0.0f, widths[i], SCREEN_H, 0.0f,
-            with_alpha(0x16001A33u, in * out), with_alpha(0x22001A33u, in * out));
-    }
 
     const unsigned count = sizeof credits_roll / sizeof credits_roll[0];
     /* The roll enters at the bottom and leaves the top by the hold. */
@@ -1544,20 +1534,37 @@ static void draw_credits(RecompCanvas *c, const ArcadeUiView *v)
         y += h;
     }
 
-    /* Then the final score, until the song ends. */
+    /* Then what the run achieved, on one light card. */
     const float hold = ease(v->frame, roll_frames - 2u * FPS, 60u) * out;
-    if (hold > 0.0f) {
-        heading(c, SCREEN_W * 0.5f, 170.0f, 20.0f, RECOMP_CANVAS_CENTER, with_alpha(GOLD, hold), "FINAL SCORE");
-        Line line;
+    if (hold <= 0.0f) return;
+    const float x = 150.0f, w = 340.0f, top = 118.0f + (1.0f - hold) * 20.0f, h = 232.0f;
+    recomp_canvas_panel(c, x, top, w, h, 16.0f, with_alpha(0xC8FFFFFFu, hold), with_alpha(0xB8D5F1FAu, hold));
+    const uint8_t rounds = v->rounds != 0u ? v->rounds : ARCADE_ROUNDS;
+    heading(c, SCREEN_W * 0.5f, top - 16.0f, 26.0f, RECOMP_CANVAS_CENTER, with_alpha(GOLD, hold), trip_name(rounds));
+    Line line;
+    const char *labels[3] = {"ROUNDS CLEARED", "SWIMSUITS WON", "CONTINUES"};
+    for (unsigned r = 0u; r < 3u; ++r) {
+        const float a = ease(v->frame, roll_frames + r * 30u, 24u) * out;
+        const float ry = top + 30.0f + (float)r * 34.0f;
+        ink(c, x + 24.0f, ry, 15.0f, RECOMP_CANVAS_LEFT, with_alpha(SEA, a), labels[r]);
         line_clear(&line);
-        put_number(&line, count_up(v->score, v->frame, roll_frames - FPS, 2u * FPS));
-        heading(c, SCREEN_W * 0.5f, 196.0f, 52.0f, RECOMP_CANVAS_CENTER, with_alpha(WHITE, hold), line.text);
-        if (v->girl < ARCADE_GIRLS && v->partner < ARCADE_GIRLS) {
-            line_clear(&line);
-            team_name(&line, v->girl, v->partner);
-            text(c, SCREEN_W * 0.5f, 262.0f, 17.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFFFFE3EEu, hold), line.text);
+        if (r == 0u) put_plain(put(put_plain(&line, rounds), " / "), rounds);
+        if (r == 1u) put_plain(&line, v->suits_won);
+        if (r == 2u) {
+            if (v->continues == 0u) put(&line, "NONE!");
+            else put_plain(&line, v->continues);
         }
+        ink(c, x + w - 24.0f, ry, 17.0f, RECOMP_CANVAS_RIGHT,
+            with_alpha(r == 2u && v->continues == 0u ? CORAL : INK, a), line.text);
     }
+    const float sa = ease(v->frame, roll_frames + 100u, 24u) * out;
+    recomp_canvas_fill(c, x + 20.0f, top + 132.0f, w - 40.0f, 2.0f, 0.0f, with_alpha(0x600B3C78u, sa),
+        with_alpha(0x600B3C78u, sa));
+    ink(c, SCREEN_W * 0.5f, top + 144.0f, 13.0f, RECOMP_CANVAS_CENTER, with_alpha(SEA, sa), "FINAL SCORE");
+    line_clear(&line);
+    put_number(&line, count_up(v->score, v->frame, roll_frames + 100u, 2u * FPS));
+    recomp_canvas_text_at(c, SCREEN_W * 0.5f, top + 162.0f, 44.0f, RECOMP_CANVAS_CENTER, RECOMP_CANVAS_FONT_DISPLAY,
+        with_alpha(INK, sa), NONE, line.text);
 }
 
 /* ---- Transition --------------------------------------------------------------- */
