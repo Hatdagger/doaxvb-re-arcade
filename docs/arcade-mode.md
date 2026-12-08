@@ -12,12 +12,18 @@ without the game; `arcade_adapter.c` drives the game from them.
 ## Playing it (first version)
 
 1. Press **5** to insert a coin, then START on the title screen. Without a
-   credit START does nothing there. The logos at boot (the storm and the
-   Team NINJA logo) are skipped, as START skips them.
-2. Arcade mode chooses EXHIBITION and ONE PLAYER itself. On character
-   select, pick your girl and her swimsuit, then your partner, her swimsuit
-   and her attitude. Arcade mode accepts the rest, and each round sets the
-   opponents and the court.
+   credit START does nothing there. With `RECOMP_ARCADE=1` the boot logos
+   are skipped outright; the attract movie plays through with the coin
+   prompt over it.
+2. The game's menus are not used. The game sits on its main menu with every
+   button hidden while arcade mode's own picker asks for your girl, then
+   your partner (left and right move, A or START confirms, B goes back a
+   step; each step picks itself after 20 seconds). Arcade mode then writes
+   the players as One Player's confirm does (you in slot 0 on port 0, your
+   partner in slot 2), casts the round's opponents and court, and starts the
+   match straight from the main menu. Swimsuits are any the girl can wear
+   for now. `RECOMP_ARCADE_GAME_SELECT=1` brings back the old walk through
+   Exhibition, One Player and the game's character select.
 3. Each round's points to win follow the ladder below; a small overlay shows
    the round and score.
 4. The results show the score without their Again / Character Select /

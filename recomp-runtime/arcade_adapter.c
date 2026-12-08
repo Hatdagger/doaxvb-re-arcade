@@ -109,7 +109,14 @@ enum {
     COURT_VIEW = 0x004D56E4u,
 
     SLOT_COUNT = 4,
+    /* Who plays, as One Player's confirm (0xF9390) writes it: a byte per
+       slot for a person, their port, the slot on each port, and a byte per
+       team holding a person. See cpu_exhibition.c. */
     HUMAN = 0x005DECE4u,
+    PORT = 0x005DECE8u,
+    PORT_SLOT = 0x005DECF4u,
+    TEAM_HUMAN = 0x004D9658u,
+    TEAM_SIZE = 9,
     PLAYER = 0x004D6FF0u,
     PLAYER_SIZE = 0xBC,
     PLAYER_CPU = 0,
@@ -146,6 +153,11 @@ enum {
     BUTTON_UP = 0x0001,
     BUTTON_DOWN = 0x0002,
     BUTTON_START = 0x0010,
+    BUTTON_BACK = 0x0020,
+    BUTTON_LEFT = 0x0004,
+    BUTTON_RIGHT = 0x0008,
+    /* A stick pushed past this counts as a d-pad direction in the picker. */
+    STICK_PUSHED = 16000,
     ANALOG_A = 0,
     ANALOG_B = 1,
     ANALOG_PRESSED = 0x80,
@@ -220,6 +232,10 @@ bool recomp_arcade_sample(uint32_t port, RecompInputGamepad *gamepad)
         return false;
     }
     raw_buttons[port] = gamepad->buttons;
+    if (gamepad->thumb_lx <= -STICK_PUSHED) raw_buttons[port] |= BUTTON_LEFT;
+    if (gamepad->thumb_lx >= STICK_PUSHED) raw_buttons[port] |= BUTTON_RIGHT;
+    if (gamepad->thumb_ly >= STICK_PUSHED) raw_buttons[port] |= BUTTON_UP;
+    if (gamepad->thumb_ly <= -STICK_PUSHED) raw_buttons[port] |= BUTTON_DOWN;
     raw_a[port] = gamepad->analog_buttons[ANALOG_A] >= ANALOG_PRESSED;
     raw_b[port] = gamepad->analog_buttons[ANALOG_B] >= ANALOG_PRESSED;
     if (hide == HIDE_ALL) {
@@ -227,7 +243,7 @@ bool recomp_arcade_sample(uint32_t port, RecompInputGamepad *gamepad)
 
         *gamepad = idle;
     } else if (hide == HIDE_START) {
-        gamepad->buttons &= (uint16_t)~BUTTON_START;
+        gamepad->buttons &= (uint16_t)~(BUTTON_START | BUTTON_BACK);
     }
     if (port == 0u) {
         if (auto_buttons == 0u && !auto_a) {
@@ -608,6 +624,92 @@ static void mask_results(bool on)
     }
 }
 
+/* ---- Team pick -------------------------------------------------------------- */
+
+/* Arcade mode's own picker: after a credit's START the game sits on its main
+   menu with every button hidden while the overlay asks for the girl, then
+   the partner. On the second confirm the people bytes are written as One
+   Player's confirm writes them (player in slot 0 on port 0, the partner in
+   slot 2) and the round starts straight from the main menu, as the later
+   rounds and CPU Exhibition do. No Exhibition menus, no character select.
+   RECOMP_ARCADE_GAME_SELECT=1 brings back the old walk through the game's
+   own menus. */
+enum { PICK_SECONDS = 20 };
+
+static uint8_t pick_step;   /* 0 the girl, 1 the partner */
+static uint8_t pick_cursor, picked_girl = ARCADE_NO_GIRL;
+static uint32_t pick_frames;
+
+static bool game_select(void)
+{
+    static int setting = -1;
+
+    if (setting < 0) {
+        const char *value = getenv("RECOMP_ARCADE_GAME_SELECT");
+        setting = value != NULL && strcmp(value, "1") == 0;
+    }
+    return setting != 0;
+}
+
+static void begin_pick(void)
+{
+    pick_step = 0u;
+    pick_cursor = run.girl < ARCADE_GIRLS ? run.girl : 0u;
+    picked_girl = ARCADE_NO_GIRL;
+    pick_frames = 0u;
+}
+
+static uint8_t pick_seconds_left(void)
+{
+    const uint32_t limit = PICK_SECONDS * FPS;
+
+    return (uint8_t)(pick_frames >= limit ? 0u : (limit - pick_frames + FPS - 1u) / FPS);
+}
+
+/* One person, in slot 0 on port 0; everyone else is the CPU. */
+static void set_people(void)
+{
+    *recomp_memory_u32(HUMAN) = 0x00000001u;
+    *recomp_memory_u32(PORT) = 0xFFFFFF00u;
+    *recomp_memory_u32(PORT_SLOT) = 0xFFFFFF00u;
+    *recomp_memory(TEAM_HUMAN, 1u) = 1u;
+    *recomp_memory(TEAM_HUMAN + TEAM_SIZE, 1u) = 0u;
+}
+
+static void pick_team(void)
+{
+    const uint8_t taken = pick_step == 0u ? ARCADE_NO_GIRL : picked_girl;
+    bool confirm;
+
+    if (pressed_buttons & BUTTON_LEFT) pick_cursor = arcade_ui_pick_move(pick_cursor, -1, taken);
+    if (pressed_buttons & BUTTON_RIGHT) pick_cursor = arcade_ui_pick_move(pick_cursor, 1, taken);
+    if (pick_step == 1u && pressed_b) {
+        pick_step = 0u;
+        pick_cursor = picked_girl;
+        picked_girl = ARCADE_NO_GIRL;
+        pick_frames = 0u;
+        return;
+    }
+    confirm = pressed_a || (pressed_buttons & BUTTON_START) != 0u || ++pick_frames >= PICK_SECONDS * FPS;
+    if (!confirm) return;
+    if (pick_step == 0u) {
+        picked_girl = pick_cursor;
+        pick_step = 1u;
+        pick_cursor = arcade_ui_pick_move(pick_cursor, 1, picked_girl);
+        pick_frames = 0u;
+        return;
+    }
+    /* Swimsuits: any the girl can wear, for now. */
+    player_slot = 0u;
+    player_suit = random_swimsuit(picked_girl);
+    partner_suit = random_swimsuit(pick_cursor);
+    set_people();
+    cast.valid = false;
+    match_asked = false;
+    arcade_run_team(&run, picked_girl, pick_cursor);
+    fprintf(stderr, "[arcade] team picked: %s with %s\n", girl_name(run.girl), girl_name(run.partner));
+}
+
 /* ---- Overlay ---------------------------------------------------------------- */
 
 static const char *girl_name(uint8_t girl)
@@ -718,6 +820,9 @@ static ArcadeUiScreen pick_screen(uint8_t scene)
             return scene == SCENE_MENU || scene == SCENE_ATTRACT_MOVIE ? ARCADE_UI_TITLE : ARCADE_UI_NONE;
         }
         return attract_page();
+    case ARCADE_SELECT:
+        if (scene != SCENE_MENU || game_select()) return ARCADE_UI_NONE;
+        return pick_step == 0u ? ARCADE_UI_PICK_GIRL : ARCADE_UI_PICK_PARTNER;
     case ARCADE_MATCH:
         if (scene != SCENE_MATCH) return ARCADE_UI_NONE;
         if (result_taken) return ARCADE_UI_ROUND_CLEAR;
@@ -764,6 +869,13 @@ static void show(uint8_t scene)
     view.free_play = config.free_play;
     view.girl = run.girl;
     view.partner = run.partner;
+    if (screen == ARCADE_UI_PICK_GIRL || screen == ARCADE_UI_PICK_PARTNER) {
+        view.girl = picked_girl;
+        view.partner = ARCADE_NO_GIRL;
+        view.cursor = pick_cursor;
+        view.seconds_total = PICK_SECONDS;
+        view.seconds_left = pick_seconds_left();
+    }
     if (cast.valid) {
         view.opponent[0] = cast.girl[0];
         view.opponent[1] = cast.girl[1];
@@ -889,6 +1001,7 @@ void recomp_arcade_frame(void)
         hide = arcade_has_credit(&coins, &config) ? HIDE_NONE : HIDE_ALL;
         if (scene == SCENE_MENU) {
             if (arcade_run_start(&run, &coins, &config)) {
+                begin_pick();
                 ++progress.total_runs;
                 save_progress();
             } else {
@@ -901,7 +1014,8 @@ void recomp_arcade_frame(void)
         if (scene == SCENE_TITLE) {
             auto_buttons = BUTTON_START; /* back on the title: the run's credit still holds */
         } else if (scene == SCENE_MENU) {
-            walk_menus();
+            if (game_select()) walk_menus();
+            else pick_team();
         }
         break;
     case ARCADE_MATCH:
@@ -915,7 +1029,9 @@ void recomp_arcade_frame(void)
         } else if (scene == SCENE_MATCH) {
             match_asked = false;
             if (!result_taken) {
-                hide = HIDE_NONE;
+                /* Play, but START and BACK would open the pause menu, whose
+                   quit option leaves the run: the cabinet has no way out. */
+                hide = HIDE_START;
                 set_points();
                 if (*recomp_memory_u32(RESULTS_OPEN) != 0u && mem8(MATCH_OVER) == 0u &&
                     (mem8(TEAM_WON) != 0u || mem8(TEAM_WON + 1u) != 0u)) {
