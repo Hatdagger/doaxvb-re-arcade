@@ -48,7 +48,10 @@ limiting them to unlocked ones waits for a release.
 
 - **Coins and credits.** The coin switch is counted on its closing edge, with
   edges within 25 ms of the last coin ignored as bounce. Coins per credit and
-  free play are operator settings.
+  free play are operator settings (`RECOMP_ARCADE_FREE_PLAY=1` until the
+  operator menu stores it). On free play the screens read FREE PLAY / PUSH
+  START, and the coin button also works as START, so a cabinet's coin
+  switch can stay wired as a plain button.
 - **Run.** START with a credit opens team select: the player picks a girl,
   her swimsuit and a partner. Then the run's rounds follow, each against a
   new CPU pair on a new court.

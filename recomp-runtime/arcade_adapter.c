@@ -384,6 +384,9 @@ static bool prepare(void)
     }
     arcade_config_default(&config);
     {
+        /* Free play until the operator menu stores it. */
+        const char *free_play = getenv("RECOMP_ARCADE_FREE_PLAY");
+        if (free_play != NULL && strcmp(free_play, "1") == 0) config.free_play = true;
         /* Run length until the operator menu stores it: 3, 6 (default) or 8. */
         const char *rounds = getenv("RECOMP_ARCADE_ROUNDS");
 
@@ -1249,6 +1252,9 @@ void recomp_arcade_frame(void)
     if (arcade_coin_sample(&coins, &config, recomp_input_host_key(RECOMP_INPUT_HOST_KEY_COIN) || coin_file(),
                            frames * (1000u / FPS))) {
         save_progress();
+        /* Free play: the coin button starts a run as START does, so a
+           cabinet's coin switch still works as a button. */
+        if (config.free_play) pressed_buttons |= BUTTON_START;
     }
     merge_wardrobe();
     if (coins.credits != progress.credits || coins.coins != progress.coins) {
