@@ -969,8 +969,9 @@ static void draw_operator(RecompCanvas *c, const ArcadeUiView *v)
     put_plain(put(&line, "     RUNS "), v->total_runs);
     put_plain(put(&line, "     CLEARS "), v->total_clears);
     ink(c, x + 34.0f, by + 26.0f, 17.0f, RECOMP_CANVAS_LEFT, INK, line.text);
-    text(c, SCREEN_W * 0.5f, SCREEN_H - 30.0f, 13.0f, RECOMP_CANVAS_CENTER, WHITE,
+    text(c, SCREEN_W * 0.5f, SCREEN_H - 36.0f, 13.0f, RECOMP_CANVAS_CENTER, WHITE,
         "STICK  UP/DOWN: CHOOSE    LEFT/RIGHT: CHANGE    START: OK");
+    text(c, SCREEN_W * 0.5f, SCREEN_H - 19.0f, 13.0f, RECOMP_CANVAS_CENTER, GOLD, "F2 / B: SAVE AND EXIT");
 }
 
 /* ---- How to play ----------------------------------------------------------------- */
