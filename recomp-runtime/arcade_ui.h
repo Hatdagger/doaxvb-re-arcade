@@ -52,6 +52,7 @@ typedef enum ArcadeUiScreen {
     ARCADE_UI_LESSON_RULES,   /* rally point, serve, win by two, ladder */
     ARCADE_UI_PICK_RUN,       /* after the team: Weekend Trip / Normal Vacation / Extended Stay; cursor = 3, 6 or 8 */
     ARCADE_UI_CREDITS,        /* a full clear: the roll over the beach during the ending song */
+    ARCADE_UI_RATING,         /* attract and boot: the age rating card */
     ARCADE_UI_SCREEN_COUNT
 } ArcadeUiScreen;
 

@@ -285,11 +285,10 @@ static void draw_high_scores(RecompCanvas *c, const ArcadeUiView *v)
         }
         const ArcadeHighScore *e = &v->scores->entry[i];
         ink(c, rx + 60.0f, ry + 5.0f, 19.0f, RECOMP_CANVAS_LEFT, with_alpha(INK, a), e->name);
-        portrait(c, e->girl, rx + 124.0f, ry + 2.0f, 24.0f);
-        portrait(c, e->partner, rx + 144.0f, ry + 2.0f, 24.0f);
+        /* Names only: the attract loop shows no girls. */
         line_clear(&line);
         team_name(&line, e->girl, e->partner);
-        ink(c, rx + 176.0f, ry + 7.0f, 15.0f, RECOMP_CANVAS_LEFT, with_alpha(INK, a), line.text);
+        ink(c, rx + 126.0f, ry + 7.0f, 15.0f, RECOMP_CANVAS_LEFT, with_alpha(INK, a), line.text);
         line_clear(&line);
         const uint8_t total = e->rounds_total != 0u ? e->rounds_total : ARCADE_ROUNDS;
         if (e->rounds_cleared >= total) {
@@ -325,12 +324,12 @@ static void draw_unlocks(RecompCanvas *c, const ArcadeUiView *v)
     }
     const unsigned missing = total - owned;
 
-    portrait(c, girl, x + 8.0f, 14.0f, 48.0f);
+    /* Her name only: the attract loop shows no girls. */
     Line line;
     line_clear(&line);
     put(&line, arcade_ui_girl_name(girl));
-    heading(c, x + 66.0f, 14.0f, 30.0f, RECOMP_CANVAS_LEFT, with_alpha(WHITE, in), line.text);
-    text(c, x + 68.0f, 46.0f, 14.0f, RECOMP_CANVAS_LEFT, with_alpha(0xFFBFEAFFu, in), "SWIMSUIT COLLECTION");
+    heading(c, x + 8.0f, 14.0f, 30.0f, RECOMP_CANVAS_LEFT, with_alpha(WHITE, in), line.text);
+    text(c, x + 10.0f, 46.0f, 14.0f, RECOMP_CANVAS_LEFT, with_alpha(0xFFBFEAFFu, in), "SWIMSUIT COLLECTION");
     line_clear(&line);
     put_plain(put(put_plain(&line, owned), " / "), total);
     heading(c, x + w - 8.0f, 22.0f, 28.0f, RECOMP_CANVAS_RIGHT, with_alpha(GOLD, in), line.text);
@@ -1718,6 +1717,38 @@ static void draw_credits(RecompCanvas *c, const ArcadeUiView *v)
         with_alpha(INK, sa), NONE, line.text);
 }
 
+/* ---- Rating ------------------------------------------------------------------------ */
+
+/* The age rating card, at boot and once a pass of the attract loop: the
+   original game's ESRB rating and content descriptors (esrb.org, rating
+   8572), and that this edition is unrated. Plain lettering, not the
+   ESRB's own marks. */
+static void draw_rating(RecompCanvas *c, const ArcadeUiView *v)
+{
+    const float in = ease(v->frame, 0u, 20u);
+    dim(c, in);
+    const float x = 90.0f, y = 70.0f, w = 460.0f, h = 320.0f;
+    recomp_canvas_fill(c, x, y, w, h, 12.0f, with_alpha(0xF8FFFFFFu, in), with_alpha(0xF8EEF2F5u, in));
+    recomp_canvas_frame(c, x + 8.0f, y + 8.0f, w - 16.0f, h - 16.0f, 8.0f, 3.0f, with_alpha(0xFF101418u, in));
+    ink(c, SCREEN_W * 0.5f, y + 26.0f, 15.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFF101418u, in), "THE ORIGINAL GAME IS RATED");
+    recomp_canvas_text_at(c, SCREEN_W * 0.5f, y + 48.0f, 54.0f, RECOMP_CANVAS_CENTER, RECOMP_CANVAS_FONT_DISPLAY,
+        with_alpha(0xFF101418u, in), NONE, "MATURE 17+");
+    ink(c, SCREEN_W * 0.5f, y + 112.0f, 14.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFF39424Au, in),
+        "by the ESRB (DEAD OR ALIVE Xtreme Beach Volleyball, Xbox)");
+    recomp_canvas_fill(c, x + 40.0f, y + 140.0f, w - 80.0f, 2.0f, 0.0f, with_alpha(0xFF101418u, in),
+        with_alpha(0xFF101418u, in));
+    ink(c, SCREEN_W * 0.5f, y + 154.0f, 13.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFF39424Au, in), "CONTENT DESCRIPTORS");
+    ink(c, SCREEN_W * 0.5f, y + 174.0f, 20.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFF101418u, in), "Gambling");
+    ink(c, SCREEN_W * 0.5f, y + 200.0f, 20.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFF101418u, in), "Mature Sexual Themes");
+    ink(c, SCREEN_W * 0.5f, y + 226.0f, 20.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFF101418u, in), "Nudity");
+    ink(c, SCREEN_W * 0.5f, y + 266.0f, 12.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFF39424Au, in),
+        "This fan-made arcade edition has not been rated.");
+    ink(c, SCREEN_W * 0.5f, y + 282.0f, 12.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFF39424Au, in),
+        "For players 17 and older.");
+    coin_prompt(c, v, SCREEN_H - 44.0f, 20.0f);
+    credits(c, v);
+}
+
 /* ---- Transition --------------------------------------------------------------- */
 
 /* Black over the whole window: fades in over 12 frames, then holds while
@@ -1766,6 +1797,7 @@ void arcade_ui_draw(const ArcadeUiView *view, RecompCanvas *canvas)
     case ARCADE_UI_OPERATOR: draw_operator(canvas, view); break;
     case ARCADE_UI_TRANSITION: draw_transition(canvas, view); break;
     case ARCADE_UI_CREDITS: draw_credits(canvas, view); break;
+    case ARCADE_UI_RATING: draw_rating(canvas, view); break;
     case ARCADE_UI_LESSON_SERVE:
     case ARCADE_UI_LESSON_PASS:
     case ARCADE_UI_LESSON_SPIKE:

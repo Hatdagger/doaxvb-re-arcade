@@ -152,7 +152,9 @@ EXPORT void preview_init(void)
     progress.total_runs = 377u;
     progress.total_clears = 21u;
     arcade_ui_view_init(&view);
-    go(ARCADE_UI_TITLE, 0u);
+    /* The cabinet boots to the rating card. */
+    attract_page = 3u;
+    go(ARCADE_UI_RATING, 0u);
 }
 
 /* Invented ratings, so the profile has something to show; the game's own
@@ -346,12 +348,10 @@ enum { PREVIEW_MOVIE = 99, MOVIE_FRAMES = 600 };
 static void attract_next(void)
 {
     /* As on the cabinet: each island pass is the title, the scores, then
-       a lesson or an unlock grid in turn; the movie in between. */
+       a lesson or an unlock grid in turn; the rating card over the beach
+       in between. No movie and no girls until a coin goes in. */
     attract_page = (uint8_t)((attract_page + 1u) % 4u);
-    if (attract_page == 3u) {
-        go(ARCADE_UI_TITLE, 0u);
-        movie = true;
-    }
+    if (attract_page == 3u) go(ARCADE_UI_RATING, 0u);
     if (attract_page == 0u) go(ARCADE_UI_TITLE, 0u);
     if (attract_page == 1u) go(ARCADE_UI_HIGH_SCORES, 0u);
     if (attract_page == 2u) {
@@ -397,6 +397,7 @@ static void step(void)
     case ARCADE_UI_LESSON_PASS:
     case ARCADE_UI_LESSON_SPIKE:
     case ARCADE_UI_LESSON_RULES:
+    case ARCADE_UI_RATING:
         if (press(PAD_START) && arcade_run_start(&run, &coins, &config)) {
             ++progress.total_runs;
             preview_suits = 0u;
@@ -414,6 +415,7 @@ static void step(void)
             select_frames = 0u;
         }
         if (view.frame >= (view.screen == ARCADE_UI_UNLOCKS ? 720u
+                : view.screen == ARCADE_UI_RATING ? 360u
                 : arcade_ui_lesson_of(view.screen) < ARCADE_UI_LESSONS ? 840u
                 : movie ? MOVIE_FRAMES : 480u)) {
             attract_next();
@@ -611,7 +613,7 @@ EXPORT void preview_jump(uint32_t screen)
         finale_rank = -1;
         start_credits();
         break;
-    case PREVIEW_MOVIE: attract_page = 3u; arcade_run_reset(&run); go(ARCADE_UI_TITLE, 0u); movie = true; break;
+    case ARCADE_UI_RATING: attract_page = 3u; arcade_run_reset(&run); go(ARCADE_UI_RATING, 0u); break;
     case ARCADE_UI_LESSON_SERVE: case ARCADE_UI_LESSON_PASS: case ARCADE_UI_LESSON_SPIKE: case ARCADE_UI_LESSON_RULES:
         attract_page = 2u;
         lesson_pass = true;
@@ -632,6 +634,7 @@ EXPORT uint32_t preview_scene(void)
     if (movie && view.screen == ARCADE_UI_TITLE) return SCENE_MOVIE;
     switch (view.screen) {
     case ARCADE_UI_TITLE: case ARCADE_UI_HIGH_SCORES: case ARCADE_UI_UNLOCKS: return SCENE_ISLAND;
+    case ARCADE_UI_RATING: return SCENE_SHORE;
     case ARCADE_UI_LESSON_SERVE: case ARCADE_UI_LESSON_PASS: case ARCADE_UI_LESSON_SPIKE: case ARCADE_UI_LESSON_RULES:
         return SCENE_ISLAND;
     case ARCADE_UI_PICK_GIRL: case ARCADE_UI_PICK_PARTNER: return SCENE_ISLAND;
