@@ -84,6 +84,12 @@ void arcade_config_set_rounds(ArcadeConfig *config, uint8_t rounds);
    6 rounds 2/2/2, 8 rounds 3/3/2 (morning/afternoon/evening). */
 ArcadeTimeOfDay arcade_round_time_of_day(uint8_t rounds, uint8_t round);
 
+typedef enum ArcadeBonus { ARCADE_BONUS_NONE = 0, ARCADE_BONUS_HOPPING, ARCADE_BONUS_CASINO } ArcadeBonus;
+/* The bonus stage played after clearing 1-based round `cleared` of a run of
+   `rounds`: short Hopping after 2; regular Hopping after 2, casino after
+   4; extended Hopping after 4, casino after 6. */
+ArcadeBonus arcade_bonus_after_round(uint8_t rounds, uint8_t cleared);
+
 /* ---- Coins and credits ---------------------------------------------- */
 
 /* A coin switch closes for 30..100 ms; edges closer than this to the last
