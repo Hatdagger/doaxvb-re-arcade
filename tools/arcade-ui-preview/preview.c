@@ -83,6 +83,7 @@ static uint32_t timer; /* frames left on the current screen's clock */
 static uint8_t attract_page;
 static bool movie; /* the title page is over the attract movie */
 static uint8_t lesson; /* the How to Play lesson the next pass shows */
+static bool lesson_pass; /* this pass showed a lesson, not an unlock grid */
 static bool forced_result, forced_win;
 
 static uint32_t next_random(void)
@@ -275,20 +276,24 @@ enum { PREVIEW_MOVIE = 99, MOVIE_FRAMES = 600 };
 
 static void attract_next(void)
 {
-    attract_page = (uint8_t)((attract_page + 1u) % 5u);
-    if (attract_page == 4u) {
+    /* As on the cabinet: each island pass is the title, the scores, then
+       a lesson or an unlock grid in turn; the movie in between. */
+    attract_page = (uint8_t)((attract_page + 1u) % 4u);
+    if (attract_page == 3u) {
         go(ARCADE_UI_TITLE, 0u);
         movie = true;
     }
     if (attract_page == 0u) go(ARCADE_UI_TITLE, 0u);
     if (attract_page == 1u) go(ARCADE_UI_HIGH_SCORES, 0u);
     if (attract_page == 2u) {
-        go((ArcadeUiScreen)(ARCADE_UI_LESSON_SERVE + lesson), 0u);
-        lesson = (uint8_t)((lesson + 1u) % ARCADE_UI_LESSONS);
-    }
-    if (attract_page == 3u) {
-        go(ARCADE_UI_UNLOCKS, 0u);
-        view.unlock_girl = (uint8_t)((view.unlock_girl + 1u) % ARCADE_GIRLS);
+        lesson_pass = !lesson_pass;
+        if (lesson_pass) {
+            go((ArcadeUiScreen)(ARCADE_UI_LESSON_SERVE + lesson), 0u);
+            lesson = (uint8_t)((lesson + 1u) % ARCADE_UI_LESSONS);
+        } else {
+            go(ARCADE_UI_UNLOCKS, 0u);
+            view.unlock_girl = (uint8_t)((view.unlock_girl + 1u) % ARCADE_GIRLS);
+        }
     }
     view.highlight = -1;
 }
@@ -481,14 +486,15 @@ EXPORT void preview_jump(uint32_t screen)
         break;
     case ARCADE_UI_OPERATOR: view.cursor = 0u; go(ARCADE_UI_OPERATOR, 0u); break;
     case ARCADE_UI_TRANSITION: go(ARCADE_UI_TRANSITION, 2u); view.seconds_total = 0u; break;
-    case PREVIEW_MOVIE: attract_page = 4u; arcade_run_reset(&run); go(ARCADE_UI_TITLE, 0u); movie = true; break;
+    case PREVIEW_MOVIE: attract_page = 3u; arcade_run_reset(&run); go(ARCADE_UI_TITLE, 0u); movie = true; break;
     case ARCADE_UI_LESSON_SERVE: case ARCADE_UI_LESSON_PASS: case ARCADE_UI_LESSON_SPIKE: case ARCADE_UI_LESSON_RULES:
         attract_page = 2u;
+        lesson_pass = true;
         lesson = (uint8_t)((arcade_ui_lesson_of((ArcadeUiScreen)screen) + 1u) % ARCADE_UI_LESSONS);
         arcade_run_reset(&run);
         go((ArcadeUiScreen)screen, 0u);
         break;
-    case ARCADE_UI_UNLOCKS: attract_page = 3u; go(ARCADE_UI_UNLOCKS, 0u); break;
+    case ARCADE_UI_UNLOCKS: attract_page = 2u; lesson_pass = false; go(ARCADE_UI_UNLOCKS, 0u); break;
     case ARCADE_UI_HIGH_SCORES: attract_page = 1u; go(ARCADE_UI_HIGH_SCORES, 0u); view.highlight = -1; break;
     default: attract_page = 0u; arcade_run_reset(&run); go(ARCADE_UI_TITLE, 0u); break;
     }

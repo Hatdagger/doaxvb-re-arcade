@@ -907,7 +907,7 @@ static void show_text(uint8_t scene)
    shows. Where no screen fits yet, such as the game's own character select
    in the Exhibition flow, the plain text overlay stays. */
 enum {
-    ATTRACT_TITLE_FRAMES = 8 * FPS,
+    ATTRACT_TITLE_FRAMES = 6 * FPS,
     ATTRACT_SCORES_FRAMES = 8 * FPS,
     ATTRACT_LESSON_FRAMES = 14 * FPS,
     ATTRACT_UNLOCKS_FRAMES = 12 * FPS,
@@ -924,11 +924,15 @@ static uint32_t movie_skip_frames;
 enum { MOVIE_SKIP_FRAMES = 5 * FPS };
 static uint8_t unlock_girl;
 /* How to Play: one lesson per pass, in turn. */
-static uint8_t lesson;
+static uint8_t lesson = ARCADE_UI_LESSONS - 1u; /* the first visit shows the first */
+/* Island visits alternate a lesson with an unlock grid as their third page. */
+static bool lesson_visit;
 static RecompCanvas canvas;
 
-/* Over the island fly-around: the title, high scores, one How to Play
-   lesson and one girl's unlock grid in turn. */
+/* Over the island fly-around: the title, high scores, then one How to
+   Play lesson or one girl's unlock grid, taking turns from one visit to
+   the next. The game holds the island for 30 s, and every visit starts on
+   the title, so a visit shows three pages (6 + 8 + 14 or 12 s). */
 static ArcadeUiScreen attract_page(void)
 {
     /* START on a score or unlock page: back to the plain island for 15 s,
@@ -941,19 +945,20 @@ static ArcadeUiScreen attract_page(void)
         if (--skip_frames == 0u) attract_frame = ATTRACT_TITLE_FRAMES; /* on to the scores */
         return ARCADE_UI_TITLE;
     }
-    const uint32_t cycle = ATTRACT_TITLE_FRAMES + ATTRACT_SCORES_FRAMES + ATTRACT_LESSON_FRAMES +
-        ATTRACT_UNLOCKS_FRAMES;
-    const uint32_t at = attract_frame++ % cycle;
-
-    if (at == 0u && attract_frame > 1u) {
-        unlock_girl = (uint8_t)((unlock_girl + 1u) % ARCADE_GIRLS);
-        lesson = (uint8_t)((lesson + 1u) % ARCADE_UI_LESSONS);
+    if (attract_frame == 0u) {
+        lesson_visit = !lesson_visit;
+        if (lesson_visit) {
+            lesson = (uint8_t)((lesson + 1u) % ARCADE_UI_LESSONS);
+        } else {
+            unlock_girl = (uint8_t)((unlock_girl + 1u) % ARCADE_GIRLS);
+        }
     }
+    const uint32_t third = lesson_visit ? ATTRACT_LESSON_FRAMES : ATTRACT_UNLOCKS_FRAMES;
+    const uint32_t at = attract_frame++ % (ATTRACT_TITLE_FRAMES + ATTRACT_SCORES_FRAMES + third);
+
     if (at < ATTRACT_TITLE_FRAMES) return ARCADE_UI_TITLE;
     if (at < ATTRACT_TITLE_FRAMES + ATTRACT_SCORES_FRAMES) return ARCADE_UI_HIGH_SCORES;
-    if (at < ATTRACT_TITLE_FRAMES + ATTRACT_SCORES_FRAMES + ATTRACT_LESSON_FRAMES) {
-        return (ArcadeUiScreen)(ARCADE_UI_LESSON_SERVE + lesson);
-    }
+    if (lesson_visit) return (ArcadeUiScreen)(ARCADE_UI_LESSON_SERVE + lesson);
     return ARCADE_UI_UNLOCKS;
 }
 
