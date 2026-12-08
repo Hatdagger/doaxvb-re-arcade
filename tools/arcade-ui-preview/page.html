@@ -186,6 +186,12 @@ function paint() {
     } else if (kind === 5) {
       if (w > 0) { g.save(); clips++; g.beginPath(); g.rect(X(x), Y(y), w * S, h * S); g.clip(); }
       else if (clips) { g.restore(); clips--; }
+    } else if (kind === 7) {      // panel: the game's 9-slice in the runtime; drawn here
+      const a = (c >>> 24) / 255, px = X(x), py = Y(y), pw = w * S, ph = h * S, r = sz * S;
+      rr(px + 3 * S, py + 5 * S, pw, ph, r); g.fillStyle = `rgba(0,16,32,${(.33 * a).toFixed(3)})`; g.fill();
+      const gr = g.createLinearGradient(0, py, 0, py + ph); gr.addColorStop(0, rgba(c)); gr.addColorStop(1, rgba(c2));
+      rr(px, py, pw, ph, r); g.fillStyle = gr; g.fill();
+      rr(px + 2 * S, py + 2 * S, pw - 4 * S, ph - 4 * S, r - 2 * S); g.lineWidth = 1.5 * S; g.strokeStyle = `rgba(159,223,245,${a.toFixed(3)})`; g.stroke();
     } else if (kind === 6) {
       sprite(spr, idx, X(x), Y(y), w * S, h * S, c, str);
     }

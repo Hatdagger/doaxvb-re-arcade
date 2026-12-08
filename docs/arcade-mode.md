@@ -150,9 +150,17 @@ window after the game's frame, so the game never reads it back.
 
 The attract pages show only while the island flies around; the logos and attract movies play with no overlay at all, and each fly-around starts on the title page. No screen offers quit or back-out. Portraits and swimsuit icons are sprite
 slots: until their textures are mapped from the user's disc, the painter
-draws a coloured disc or tile. The canvas text uses a system font
-(`RECOMP_OVERLAY_FONT`, `RECOMP_OVERLAY_FONT_DISPLAY` override it) until
-the game's own font texture is mapped; nothing from the game is shipped.
+draws a coloured disc or tile. With arcade mode on, the runner names
+`recomp_overlay_game_skin()` (`overlay_skin_game.c`) as the overlay's skin
+loader: when the presenter builds its fonts it reads the game's italic menu
+font and small rounded panel from the imported disc through `game_font.c`
+(the working directory, or `RECOMP_DISC_DIR`) and bakes them into ImGui's
+font atlas. Text is then drawn in the game's lettering (lower case borrows
+the capitals where the font has none), and `RECOMP_CANVAS_PANEL` items as
+the game's 9-slice panel with its shadow, the white fill tinted top to
+bottom. If the disc cannot be read, a system font
+(`RECOMP_OVERLAY_FONT`, `RECOMP_OVERLAY_FONT_DISPLAY`) and drawn panels
+stand in. Nothing from the game is shipped.
 
 ### Browser preview
 

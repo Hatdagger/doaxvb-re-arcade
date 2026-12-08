@@ -48,6 +48,11 @@ typedef enum RecompCanvasKind {
        the box x, y, w, h. A painter without it draws a stand-in: a disc in
        argb with the text, if any, on it. */
     RECOMP_CANVAS_SPRITE,
+    /* A menu panel in the game's own style: its rounded 9-slice frame and
+       drop shadow from the user's disc, the fill tinted argb at the top to
+       argb2 at the bottom. A painter without the game's pieces draws a
+       rounded gradient with a soft shadow; size is that corner radius. */
+    RECOMP_CANVAS_PANEL,
 } RecompCanvasKind;
 
 /* Text alignment, or an arrow's direction. */
@@ -112,6 +117,8 @@ const char *recomp_canvas_text(const RecompCanvas *canvas, const RecompCanvasIte
 /* Builders. Each returns the item added, or NULL when the canvas is full. */
 RecompCanvasItem *recomp_canvas_fill(RecompCanvas *canvas, float x, float y, float w, float h, float radius,
     uint32_t top, uint32_t bottom);
+RecompCanvasItem *recomp_canvas_panel(RecompCanvas *canvas, float x, float y, float w, float h, float radius,
+    uint32_t top, uint32_t bottom);
 RecompCanvasItem *recomp_canvas_frame(RecompCanvas *canvas, float x, float y, float w, float h, float radius,
     float thickness, uint32_t argb);
 RecompCanvasItem *recomp_canvas_text_at(RecompCanvas *canvas, float x, float y, float size, RecompCanvasAlign align,
@@ -124,6 +131,47 @@ RecompCanvasItem *recomp_canvas_clip(RecompCanvas *canvas, float x, float y, flo
 RecompCanvasItem *recomp_canvas_clip_end(RecompCanvas *canvas);
 RecompCanvasItem *recomp_canvas_sprite(RecompCanvas *canvas, RecompCanvasSprite sprite, uint16_t index, float x,
     float y, float w, float h, uint32_t argb, const char *label);
+
+/* ---- Skin: the game's own lettering and panels ------------------------- */
+
+/* Pictures a painter can draw the canvas with in place of its stand-ins,
+   read from the user's disc at run time; nothing of the game ships. */
+typedef struct RecompOverlaySkinImage {
+    uint32_t width, height;
+    const uint8_t *rgba; /* straight alpha */
+} RecompOverlaySkinImage;
+
+typedef struct RecompOverlaySkinGlyph {
+    uint16_t x, y, width, height; /* in font.atlas */
+    uint16_t advance;
+    bool present;
+} RecompOverlaySkinGlyph;
+
+/* Panel pieces in 9-slice order: top-left, top, top-right, left, centre,
+   right, bottom-left, bottom, bottom-right. */
+enum { RECOMP_OVERLAY_SKIN_PIECES = 9 };
+
+typedef struct RecompOverlaySkin {
+    /* White glyphs with coverage as alpha, tinted when drawn; by Latin-1
+       code. glyph_height is the common cell height. */
+    RecompOverlaySkinImage atlas;
+    RecompOverlaySkinGlyph glyph[256];
+    float glyph_height;
+    /* White masks tinted when drawn; border is the 9-slice inset in the
+       640 x 480 space. */
+    RecompOverlaySkinImage panel_fill[RECOMP_OVERLAY_SKIN_PIECES];
+    RecompOverlaySkinImage panel_shadow[RECOMP_OVERLAY_SKIN_PIECES];
+    float panel_border;
+} RecompOverlaySkin;
+
+/* The game side names a loader before the first overlay is drawn; the
+   presenter's drawer calls it once, on its own thread, when it builds its
+   fonts. A loader returns NULL when the pictures cannot be read, and the
+   painter keeps its stand-ins. */
+typedef const RecompOverlaySkin *(*RecompOverlaySkinLoader)(void);
+void recomp_overlay_set_skin_loader(RecompOverlaySkinLoader loader);
+/* The skin, loaded on first call; NULL when there is none. */
+const RecompOverlaySkin *recomp_overlay_skin(void);
 
 /* The game side hands a finished canvas over once a frame; the presenter's
    drawer takes a copy of the latest. Defined in overlay_text.c beside the

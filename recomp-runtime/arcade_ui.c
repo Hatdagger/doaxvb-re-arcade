@@ -165,9 +165,7 @@ static void ink(RecompCanvas *c, float x, float y, float size, RecompCanvasAlign
 
 static void panel(RecompCanvas *c, float x, float y, float w, float h, float alpha)
 {
-    recomp_canvas_fill(c, x + 3.0f, y + 5.0f, w, h, 14.0f, with_alpha(SHADE, alpha), with_alpha(SHADE, alpha));
-    recomp_canvas_fill(c, x, y, w, h, 14.0f, with_alpha(PANEL_TOP, alpha), with_alpha(PANEL_BOTTOM, alpha));
-    recomp_canvas_frame(c, x + 2.0f, y + 2.0f, w - 4.0f, h - 4.0f, 12.0f, 1.5f, with_alpha(0xFF9FDFF5u, alpha));
+    recomp_canvas_panel(c, x, y, w, h, 14.0f, with_alpha(PANEL_TOP, alpha), with_alpha(PANEL_BOTTOM, alpha));
 }
 
 /* A strip across the whole window, sea blue fading at its ends. */
