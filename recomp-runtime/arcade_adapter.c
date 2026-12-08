@@ -1056,7 +1056,7 @@ static ArcadeUiScreen pick_screen(uint8_t scene)
     case ARCADE_CONTINUE:
         return ARCADE_UI_CONTINUE;
     case ARCADE_NAME_ENTRY:
-        return arcade_high_score_rank(&progress.scores, run.score) >= 0 ? ARCADE_UI_NAME_ENTRY : ARCADE_UI_GAME_OVER;
+        return arcade_run_wants_name(&run, &progress.scores) ? ARCADE_UI_NAME_ENTRY : ARCADE_UI_GAME_OVER;
     default:
         return ARCADE_UI_NONE;
     }
@@ -1115,6 +1115,7 @@ static void show(uint8_t scene)
     view.score = run.score;
     view.scores = &progress.scores;
     view.wardrobe = &progress.wardrobe;
+    view.unlocked_by = (const char (*)[ARCADE_NAME_LENGTH])progress.unlocked_by;
     view.catalog = &catalog;
     view.unlock_girl = unlock_girl;
     view.config = &config;
@@ -1170,8 +1171,8 @@ static bool coin_file(void)
 
 static void name_entry(void)
 {
-    if (arcade_high_score_rank(&progress.scores, run.score) < 0) {
-        /* Not a high score: GAME OVER for 15 s (A or START sooner), then
+    if (!arcade_run_wants_name(&run, &progress.scores)) {
+        /* Not a high score and no first unlock: GAME OVER for 15 s (A or START sooner), then
            end the run. */
         if (++results_frames >= GAME_OVER_FRAMES || pressed_a || (pressed_buttons & BUTTON_START) != 0u) {
             run.name.done = true;
@@ -1183,6 +1184,7 @@ static void name_entry(void)
         if (pressed_b) arcade_name_input(&run.name, ARCADE_NAME_BACK);
     }
     if (run.name.done && !answered) {
+        if (arcade_run_wants_name(&run, &progress.scores)) arcade_run_sign_unlocks(&run, progress.unlocked_by);
         const int rank = arcade_run_finish(&run, &progress.scores);
 
         fprintf(stderr, "[arcade] run over, rank %d\n", rank);

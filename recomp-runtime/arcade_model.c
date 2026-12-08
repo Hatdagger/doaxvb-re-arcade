@@ -551,6 +551,7 @@ void arcade_run_match_over(ArcadeRun *run, const ArcadeConfig *config, const Arc
     run->score += result->prize;
     for (unsigned n = 0; n < (config->suits_per_round ? config->suits_per_round : 1u); ++n) {
         ArcadeAward award;
+        ArcadeWardrobe before = *wardrobe;
 
         const ArcadeAwardRules rules = arcade_award_rules(run_length(run->rounds), run->round, config->runs_offered, n == 0u);
 
@@ -560,6 +561,17 @@ void arcade_run_match_over(ArcadeRun *run, const ArcadeConfig *config, const Arc
         }
         if (award.shared != ARCADE_NO_SUIT && run->awarded_count < ARCADE_ROUNDS * 2) {
             run->awarded[run->awarded_count++] = award.shared;
+        }
+        /* Suits nobody owned before: this run unlocked them first. */
+        {
+            const uint16_t got[3] = {award.shared, award.exclusive[0], award.exclusive[1]};
+
+            for (unsigned i = 0; i < 3u; ++i) {
+                if (got[i] != ARCADE_NO_SUIT && before.owned[got[i]] == 0u &&
+                    run->firsts_count < sizeof run->firsts / sizeof run->firsts[0]) {
+                    run->firsts[run->firsts_count++] = got[i];
+                }
+            }
         }
     }
     if (++run->round >= run_length(run->rounds)) {
@@ -593,6 +605,22 @@ void arcade_run_ending_done(ArcadeRun *run, ArcadeWardrobe *wardrobe, const Arca
     }
     arcade_share_suits(wardrobe, catalog, run->awarded, run->awarded_count);
     begin_name_entry(run);
+}
+
+bool arcade_run_wants_name(const ArcadeRun *run, const ArcadeHighScores *table)
+{
+    return arcade_high_score_rank(table, run->score) >= 0 || run->firsts_count > 0u;
+}
+
+void arcade_run_sign_unlocks(const ArcadeRun *run, char unlocked_by[][ARCADE_NAME_LENGTH])
+{
+    for (unsigned i = 0; i < run->firsts_count; ++i) {
+        const uint16_t suit = run->firsts[i];
+
+        if (suit > ARCADE_NO_SUIT && suit < ARCADE_SUIT_END && unlocked_by[suit][0] == 0) {
+            memcpy(unlocked_by[suit], run->name.name, ARCADE_NAME_LENGTH);
+        }
+    }
 }
 
 uint8_t arcade_run_cleared(const ArcadeRun *run)
@@ -653,13 +681,15 @@ ArcadeVersusOutcome arcade_versus_rematch_answer(ArcadeVersus *versus, bool take
            entries of name[4], girl, partner, rounds cleared, run length (0 = 8), u32 score,
            u32 coins, u32 runs, u32 clears,
            (version 2) u16 credits, u8 coins towards the next credit, pad,
+           (version 3) unlocked_by[ARCADE_SUIT_END][3] initials, 0 = none,
      u32 checksum of the body (FNV-1a). */
 enum {
-    FILE_VERSION = 2,
+    FILE_VERSION = 3,
     HEADER_SIZE = 12,
     ENTRY_SIZE = 12,
     BODY_SIZE_V1 = ARCADE_SUIT_END + 1 + ARCADE_HIGH_SCORES * ENTRY_SIZE + 12,
-    BODY_SIZE = BODY_SIZE_V1 + 4,
+    BODY_SIZE_V2 = BODY_SIZE_V1 + 4,
+    BODY_SIZE = BODY_SIZE_V2 + ARCADE_SUIT_END * ARCADE_NAME_LENGTH,
     FILE_SIZE_V1 = HEADER_SIZE + BODY_SIZE_V1 + 4,
     FILE_SIZE = HEADER_SIZE + BODY_SIZE + 4
 };
@@ -723,6 +753,7 @@ void arcade_progress_write(const ArcadeProgress *progress, uint8_t *out)
     at[12] = (uint8_t)progress->credits;
     at[13] = (uint8_t)(progress->credits >> 8);
     at[14] = progress->coins;
+    memcpy(at + 16, progress->unlocked_by, sizeof progress->unlocked_by);
     put32(body + BODY_SIZE, checksum(body, BODY_SIZE));
 }
 
@@ -734,8 +765,8 @@ bool arcade_progress_read(ArcadeProgress *progress, const uint8_t *in, size_t si
     memset(progress, 0, sizeof *progress);
     if (size < HEADER_SIZE || memcmp(in, "DXAR", 4) != 0) return false;
     const uint32_t version = get32(in + 4);
-    const size_t body_size = version == 1u ? BODY_SIZE_V1 : BODY_SIZE;
-    if ((version != 1u && version != FILE_VERSION) || size != HEADER_SIZE + body_size + 4u ||
+    const size_t body_size = version == 1u ? BODY_SIZE_V1 : version == 2u ? BODY_SIZE_V2 : BODY_SIZE;
+    if (version < 1u || version > FILE_VERSION || size != HEADER_SIZE + body_size + 4u ||
         get32(in + 8) != body_size || get32(body + body_size) != checksum(body, body_size) ||
         body[ARCADE_SUIT_END] > ARCADE_HIGH_SCORES) {
         return false;
@@ -763,5 +794,6 @@ bool arcade_progress_read(ArcadeProgress *progress, const uint8_t *in, size_t si
         progress->credits = (uint16_t)(at[12] | at[13] << 8);
         progress->coins = at[14];
     }
+    if (version >= 3u) memcpy(progress->unlocked_by, at + 16, sizeof progress->unlocked_by);
     return true;
 }

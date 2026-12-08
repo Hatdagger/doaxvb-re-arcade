@@ -138,6 +138,9 @@ typedef struct ArcadeUiView {
 
     /* Unlocks */
     const ArcadeWardrobe *wardrobe;
+    /* Who unlocked each suit first (3 initials, [0] == 0 for none), for
+       the unlock grid; NULL when unknown. */
+    const char (*unlocked_by)[ARCADE_NAME_LENGTH];
     const ArcadeSuitCatalog *catalog;
     uint8_t unlock_girl;
 

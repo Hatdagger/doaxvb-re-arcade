@@ -76,6 +76,34 @@ static int test_award_values(void)
     CHECK(rules.top_after_rest);
     CHECK(arcade_award_round_by_value(&wardrobe, &catalog, 2, 3, 5, &rules, &award) && award.shared == 250);
     CHECK(award.exclusive[0] == ARCADE_NO_SUIT && award.exclusive[1] == ARCADE_NO_SUIT);
+
+    /* A run's first unlocks are signed with its initials; suits someone
+       already owned are not, and a signed suit keeps its first name. */
+    {
+        ArcadeConfig config;
+        ArcadeCoins coins = {0};
+        ArcadeRun run;
+        ArcadeHighScores table;
+        static char by[ARCADE_SUIT_END][ARCADE_NAME_LENGTH];
+        const ArcadeMatchResult win = {true, 1000};
+
+        memset(&wardrobe, 0, sizeof wardrobe);
+        memset(&table, 0, sizeof table);
+        memcpy(by[1], "ZZZ", 3);
+        wardrobe.owned[1] = 1u << 0; /* she owns suit 1 already: skipped */
+        arcade_config_default(&config);
+        arcade_config_set_rounds(&config, ARCADE_ROUNDS_SHORT);
+        coins.credits = 1;
+        arcade_run_reset(&run);
+        CHECK(arcade_run_start(&run, &coins, &config));
+        arcade_run_team(&run, 0, 1);
+        arcade_run_match_over(&run, &config, &win, &wardrobe, &catalog, 3, FPS);
+        CHECK(run.firsts_count == 1 && run.firsts[0] == 2); /* suit 1 skipped: owned; 2 is next cheapest */
+        CHECK(arcade_run_wants_name(&run, &table));
+        memcpy(run.name.name, "ACE", 3);
+        arcade_run_sign_unlocks(&run, by);
+        CHECK(memcmp(by[2], "ACE", 3) == 0 && memcmp(by[1], "ZZZ", 3) == 0);
+    }
     return 0;
 }
 
@@ -445,9 +473,11 @@ static int test_file(void)
     progress.total_clears = 3;
     progress.credits = 513;
     progress.coins = 1;
+    memcpy(progress.unlocked_by[7], "KAS", 3);
     arcade_progress_write(&progress, bytes);
     CHECK(arcade_progress_read(&back, bytes, arcade_progress_size()));
     CHECK(back.credits == 513 && back.coins == 1);
+    CHECK(memcmp(back.unlocked_by[7], "KAS", 3) == 0 && back.unlocked_by[8][0] == 0);
     CHECK(memcmp(&back.wardrobe, &progress.wardrobe, sizeof back.wardrobe) == 0);
     CHECK(back.scores.count == 1 && strcmp(back.scores.entry[0].name, "KAS") == 0);
     CHECK(back.scores.entry[0].score == 123456 && back.scores.entry[0].partner == 6);
@@ -457,7 +487,7 @@ static int test_file(void)
 
     /* A version 1 file (no credits) still reads, with no credits. */
     {
-        const size_t v1_body = arcade_progress_size() - 16u - 4u;
+        const size_t v1_body = arcade_progress_size() - 16u - 4u - ARCADE_SUIT_END * ARCADE_NAME_LENGTH;
         uint8_t *old = malloc(arcade_progress_size());
         uint32_t hash = 2166136261u;
 
