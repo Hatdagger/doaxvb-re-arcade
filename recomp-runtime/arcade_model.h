@@ -27,7 +27,11 @@ extern "C" {
    memory, so every rule is testable on its own. */
 
 enum {
+    /* The longest run (the extended one); arrays are sized for it. The
+       operator picks a run of ARCADE_ROUNDS_SHORT, _REGULAR or ARCADE_ROUNDS. */
     ARCADE_ROUNDS = 8,
+    ARCADE_ROUNDS_SHORT = 3,
+    ARCADE_ROUNDS_REGULAR = 6,
     ARCADE_GIRLS = 8,
     /* Swimsuit item ids run 1..ARCADE_SUIT_END-1, as in the item table. */
     ARCADE_SUIT_END = 0x149,
@@ -59,13 +63,26 @@ typedef struct ArcadeConfig {
     uint8_t suits_per_round; /* 1 or 2 */
     /* Score lost from the run's total for each continue, in percent. */
     uint8_t continue_penalty_percent;
+    /* Rounds in a run: 3 (short), 6 (regular, the default) or 8 (extended).
+       Set with arcade_config_set_rounds, which also sets the ladder. */
+    uint8_t rounds;
     ArcadeRoundSetup ladder[ARCADE_ROUNDS];
 } ArcadeConfig;
+
+typedef enum ArcadeTimeOfDay { ARCADE_MORNING = 0, ARCADE_AFTERNOON = 1, ARCADE_EVENING = 2 } ArcadeTimeOfDay;
 
 /* The default cabinet settings, including the difficulty ladder: mostly
    easy, longer matches towards the end, one Confident opponent at most and
    only in the last two rounds. */
 void arcade_config_default(ArcadeConfig *config);
+/* Run length and its ladder: 3 rounds 7/9/11, 6 rounds 7/7/9/9/11/15,
+   8 rounds 7/7/7/9/9/11/11/15. Each starts with two Unwilling opponents
+   and ends on Confident + Normal; never two Confident. Any other count
+   gives the regular 6. */
+void arcade_config_set_rounds(ArcadeConfig *config, uint8_t rounds);
+/* Time of day of a 0-based round in a run of `rounds`: 3 rounds 1/1/1,
+   6 rounds 2/2/2, 8 rounds 3/3/2 (morning/afternoon/evening). */
+ArcadeTimeOfDay arcade_round_time_of_day(uint8_t rounds, uint8_t round);
 
 /* ---- Coins and credits ---------------------------------------------- */
 
@@ -129,6 +146,7 @@ typedef struct ArcadeHighScore {
     uint8_t partner;
     uint8_t rounds_cleared;
     uint32_t score;
+    uint8_t rounds_total; /* the run's length (3, 6 or 8) */
 } ArcadeHighScore;
 
 typedef struct ArcadeHighScores {
@@ -180,6 +198,7 @@ typedef struct ArcadeRun {
     uint8_t girl;
     uint8_t partner;
     uint8_t round; /* 0-based round being played or to be retried */
+    uint8_t rounds; /* the run's length, fixed when it starts */
     uint8_t continues;
     uint32_t score;
     uint32_t continue_frames_left;

@@ -381,6 +381,12 @@ static bool prepare(void)
         catalog.wear[id] = (uint8_t)mask;
     }
     arcade_config_default(&config);
+    {
+        /* Run length until the operator menu stores it: 3, 6 (default) or 8. */
+        const char *rounds = getenv("RECOMP_ARCADE_ROUNDS");
+
+        if (rounds != NULL && rounds[0] != '\0') arcade_config_set_rounds(&config, (uint8_t)atoi(rounds));
+    }
     arcade_run_reset(&run);
     load_progress();
     random_state = (uint32_t)time(NULL) | 1u;
@@ -455,17 +461,18 @@ static void draw_schedule(void)
     schedule_valid = arcade_opponent_schedule(run.girl, run.partner, random_next(), schedule);
 }
 
-/* Courts by time of day (table 0x2A7A40, see docs/arcade-mode.md):
-   rounds 1-3 morning, 4-6 afternoon, 7-8 evening. No jungle in the
-   evening; Bass Island (9) only exists in the afternoon. Never the same
+/* Courts by time of day (table 0x2A7A40, see docs/arcade-mode.md), the
+   time following the run's length (arcade_round_time_of_day). No jungle in
+   the evening; Bass Island (9) only exists in the afternoon. Never the same
    court twice in a row. */
 static uint8_t court_for_round(uint8_t round, uint8_t last_court)
 {
     static const uint8_t morning[] = {0u, 3u, 6u};
     static const uint8_t afternoon[] = {1u, 4u, 7u, 9u};
     static const uint8_t evening[] = {2u, 5u};
-    const uint8_t *courts = round < 3u ? morning : round < 6u ? afternoon : evening;
-    const unsigned count = round < 3u ? 3u : round < 6u ? 4u : 2u;
+    const ArcadeTimeOfDay time = arcade_round_time_of_day(run.rounds, round);
+    const uint8_t *courts = time == ARCADE_MORNING ? morning : time == ARCADE_AFTERNOON ? afternoon : evening;
+    const unsigned count = time == ARCADE_MORNING ? 3u : time == ARCADE_AFTERNOON ? 4u : 2u;
     uint8_t court;
 
     do {
@@ -870,11 +877,11 @@ static void show_text(uint8_t scene)
     case ARCADE_MATCH:
         if (scene == SCENE_MATCH && !result_taken) {
             recomp_overlay_set_hint(&text, "");
-            recomp_overlay_add_line(&text, "ROUND %u/%u  TO %u  SCORE %u", run.round + 1u, (unsigned)ARCADE_ROUNDS,
+            recomp_overlay_add_line(&text, "ROUND %u/%u  TO %u  SCORE %u", run.round + 1u, (unsigned)run.rounds,
                                     setup->points_to_win, (unsigned)run.score);
         } else {
-            recomp_overlay_set_title(&text, run.round < ARCADE_ROUNDS ? "NEXT ROUND" : "");
-            recomp_overlay_add_line(&text, "ROUND %u/%u  SCORE %u", run.round + 1u, (unsigned)ARCADE_ROUNDS,
+            recomp_overlay_set_title(&text, run.round < run.rounds ? "NEXT ROUND" : "");
+            recomp_overlay_add_line(&text, "ROUND %u/%u  SCORE %u", run.round + 1u, (unsigned)run.rounds,
                                     (unsigned)run.score);
         }
         break;
@@ -887,7 +894,7 @@ static void show_text(uint8_t scene)
     case ARCADE_NAME_ENTRY: {
         const int rank = arcade_high_score_rank(&progress.scores, run.score);
 
-        recomp_overlay_set_title(&text, arcade_run_cleared(&run) >= ARCADE_ROUNDS ? "ALL ROUNDS CLEARED" : "GAME OVER");
+        recomp_overlay_set_title(&text, arcade_run_cleared(&run) >= run.rounds ? "ALL ROUNDS CLEARED" : "GAME OVER");
         recomp_overlay_add_line(&text, "SCORE %u  ROUNDS %u", (unsigned)run.score, (unsigned)arcade_run_cleared(&run));
         if (rank >= 0) {
             recomp_overlay_add_line(&text, "RANK %d  ENTER YOUR NAME", rank + 1);
@@ -1055,7 +1062,8 @@ static void show(uint8_t scene)
     view.total_clears = progress.total_clears;
     view.name = &run.name;
     view.rank = arcade_high_score_rank(&progress.scores, run.score);
-    view.cleared = arcade_run_cleared(&run) >= ARCADE_ROUNDS;
+    view.cleared = run.rounds != 0u && arcade_run_cleared(&run) >= run.rounds;
+    view.rounds = run.state == ARCADE_ATTRACT ? config.rounds : run.rounds;
     if (screen == ARCADE_UI_ROUND_CLEAR) {
         /* The rules have moved on to the next round already. */
         view.round = run.round != 0u ? (uint8_t)(run.round - 1u) : 0u;

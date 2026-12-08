@@ -143,7 +143,7 @@ int main(void)
     view.screen = ARCADE_UI_HIGH_SCORES;
     view.frame = 600u;
     arcade_ui_draw(&view, &canvas);
-    check(shows("KAS") && shows("Kasumi & Hitomi") && shows("ALL") && shows("1,840,000"), "a high score row");
+    check(shows("KAS") && shows("Kasumi & Hitomi") && shows("ALL 8") && shows("1,840,000"), "a high score row");
 
     view.screen = ARCADE_UI_UNLOCKS;
     view.unlock_girl = 1u;
