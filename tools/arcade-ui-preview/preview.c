@@ -330,6 +330,16 @@ static void operator_change(int direction)
         break;
     }
     case ARCADE_UI_OP_SUITS_PER_ROUND: config.suits_per_round = config.suits_per_round == 1u ? 2u : 1u; break;
+    case ARCADE_UI_OP_RUNS_OFFERED: {
+        /* All three, two of them, or none (the fixed trip only). */
+        static const uint8_t sets[5] = {ARCADE_RUN_ALL, ARCADE_RUN_SHORT | ARCADE_RUN_REGULAR,
+            ARCADE_RUN_REGULAR | ARCADE_RUN_EXTENDED, ARCADE_RUN_SHORT | ARCADE_RUN_EXTENDED, 0u};
+        unsigned at = 0u;
+        while (at < 5u && sets[at] != (config.runs_offered & ARCADE_RUN_ALL)) ++at;
+        at = (at % 5u + (direction > 0 ? 1u : 4u)) % 5u;
+        arcade_config_set_offered(&config, sets[at]);
+        break;
+    }
     case ARCADE_UI_OP_RUN_LENGTH: {
         static const uint8_t lengths[3] = {3u, 6u, 8u};
         unsigned at = config.rounds <= 3u ? 0u : config.rounds <= 6u ? 1u : 2u;

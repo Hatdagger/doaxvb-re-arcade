@@ -74,7 +74,8 @@ typedef enum ArcadeUiOperatorRow {
     ARCADE_UI_OP_FREE_PLAY,
     ARCADE_UI_OP_CONTINUE_SECONDS,
     ARCADE_UI_OP_SUITS_PER_ROUND,
-    ARCADE_UI_OP_RUN_LENGTH,  /* SHORT 3 / REGULAR 6 / EXTENDED 8 rounds */
+    ARCADE_UI_OP_RUN_LENGTH,  /* the trip played when the player has no choice */
+    ARCADE_UI_OP_RUNS_OFFERED, /* which trips the player may pick from */
     ARCADE_UI_OP_RESET_SCORES,
     ARCADE_UI_OP_RESET_UNLOCKS,
     ARCADE_UI_OP_DONE,
