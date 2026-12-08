@@ -63,8 +63,10 @@ limiting them to unlocked ones waits for a release.
   `RECOMP_ARCADE_ROUNDS` and `RECOMP_ARCADE_RUNS` set them; after that the
   file wins and those variables are ignored.
 - **Clean attract** (ATTRACT MOVIES OFF, the default). For a public
-  cabinet the game's attract movie is skipped as soon as it starts (covered
-  meanwhile). GAMEPLAY DEMO (on by default) keeps the CPU match demo, which
+  cabinet the game's opening movie is skipped as soon as it starts (covered
+  meanwhile). It plays in scene 2, the CPU demo's scene, when scene 2 is
+  entered from the boot logos (8) rather than the title (4); smoke test of
+  8 Dec 2026: 0 -> 8 for 15 frames -> 2 (the 138 s movie) -> 4 -> 2 (demo). GAMEPLAY DEMO (on by default) keeps the CPU match demo, which
   shows the game being played; switched off too, attract is only the island
   pan with the title, scores, unlock and How to Play pages, and no girls
   show until someone puts a coin in or presses START.
@@ -73,11 +75,10 @@ limiting them to unlocked ones waits for a release.
   8 s at boot, then 6 s between island visits, over the start of the CPU
   demo (or of the island when the demo is off).
 - **How to Play over the demo.** While the CPU demo plays (GAMEPLAY DEMO
-  on), the lessons run as captions over the live match (`view.live`): the
-  serve lesson for 6 s after each point, since a serve comes next, and
-  passing, spiking and the rules in turn, 10 s each, between. Points are
-  read from the team scores 0x4D94FE/FF (not yet checked in the demo). The
-  island pages keep the drawn-court lessons.
+  on), the lessons run as captions over the live match (`view.live`), each
+  for 10 s in turn. The demo does not count points in the team scores
+  0x4D94FE/FF (smoke test, 45 s with rallies), so lessons cannot follow its
+  serves yet. The island pages keep the drawn-court lessons.
 - **Run.** START with a credit opens team select: the player picks a girl,
   her swimsuit and a partner. Then the run's rounds follow, each against a
   new CPU pair on a new court.
