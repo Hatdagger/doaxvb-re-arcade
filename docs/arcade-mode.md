@@ -269,7 +269,53 @@ are read as morning because 5/7/9 are the known evening stages.
   0x4D6710+slot*0x200, +0x28 text).
 - Results wait 0x5D89C4: writing 0 closes the results. Likely the hook for
   the 15 s auto-close of the vacation's post-match screens.
-- Open: partner mood/affinity bytes, the post-match vacation screens.
+- Open: the partner's mood (Confident/Normal/Unwilling) byte, and what
+  closes the vacation results (see below).
+
+### Vacation probe, 8 Dec 2026
+
+One headless run on a throwaway disc root (a new vacation as Kasumi, Day 1
+morning), RAM dumped before and after the steps below. A pair was placed by
+writing girl records (Helena and Hitomi to Niki Beach, partnered to each
+other); the map then offered "Play with them" and "Partner with Helena". The
+match's end was forced by writing our score (7) and TEAM_WON for team 0.
+Forced state is a hypothesis: each item needs a played match to confirm.
+
+- **Affinity.** Girl record `+0xF5 + girl index` is one byte per other girl,
+  0 to 100 (`0x64`); a girl's own entry is 0. Day 1 values were 0, 30, 50,
+  70 and 100. Lisa's row toward Kasumi read 70 (the vacation's nice-points
+  floor) and Kasumi's row toward Lisa 70. Which direction the game reads is
+  not settled: after the forced 7-0 win Kasumi's row dropped 5 toward Lisa
+  and Tina (70 to 65, 30 to 25) while Lisa's row stayed, and the two
+  opponents' rows toward each other rose 5 (70 to 75). A played loss and
+  win are needed to tell how close matches move it. Girl record `+0xF1`
+  (signed, `0xFC` = -4) rose by 1 for Helena and Ayane over the match; it
+  is a mood candidate, not confirmed. `+0xF0` (0 to 5) did not change.
+- **Accepting a pair (the invitation diff).** Choosing "Play with them" goes
+  straight to place 11; character select's block `0x9DAA68` and
+  `COURT_CHOICE` `0x9DADD9` are not written (the court came from the beach
+  and the time: Niki Beach in the morning, court 0). What changed:
+  - Slots `0x4D6FF0` (0xBC each): `+0` 0 for the person, 1 for a CPU;
+    `+1` character id (`0x2A7B00` maps girl index to it: Kasumi 5, Lisa 15,
+    Helena 7, Hitomi 14); `+2` swimsuit; `+3`, `+4` the slot number; `+5` 1.
+    Slot order is player, opponent, partner, opponent (team = slot & 1).
+  - The same character ids at `0x4CA49C` and `0x5E5FE0` (a byte per slot),
+    `0x5DECBD` (every 8 bytes), and per team at `0x4D9640` (character id,
+    swimsuit pairs: team 0 then team 1).
+  - `TEAM_HUMAN` block `0x4D9658`: `+3` `0xFF`, `+0x0B`, `+0x0D`..`+0x0F` 1,
+    `+0x0C` `0xFF`. `0x4D6FD1`..`0x4D6FD3` became 1. Points 7, cap 10 at
+    `0x4D9504`.
+  - The pair's and the player team's `+0xEE` location became the beach.
+  Recipe to try: the place-11 recipe above with these slot fields, the
+  player's character id at `0x9D9939`, and the four girls' `+0xEE` set to
+  the beach, from the map by day.
+- **After the match.** With no button pressed: the results wait `0x5D89C4`
+  went to 1200 as the match ended (between rallies it counts down from
+  about 60), back to 0 after 322 frames, then the day part advanced
+  (`0x9D9937` 0 to 1) and place 11 returned to the map (place 1) 30 frames
+  later. No other screen showed in that window (no prize panel was seen in
+  the log; the screenshots taken missed it). Writing 0 to the results wait
+  should close the results early, as in Exhibition.
 
 ## Open work
 
