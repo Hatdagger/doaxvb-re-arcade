@@ -308,6 +308,69 @@ void arcade_run_team(ArcadeRun *run, uint8_t girl, uint8_t partner)
     run->state = ARCADE_MATCH;
 }
 
+static uint32_t schedule_random(uint32_t *state)
+{
+    *state ^= *state << 13;
+    *state ^= *state >> 17;
+    *state ^= *state << 5;
+    return *state;
+}
+
+bool arcade_opponent_schedule(uint8_t girl, uint8_t partner, uint32_t seed, uint8_t out[ARCADE_ROUNDS][2])
+{
+    uint8_t pool[ARCADE_GIRLS], pairs[ARCADE_GIRLS * ARCADE_GIRLS / 2][2];
+    unsigned pool_count = 0, pair_count = 0;
+    uint32_t state = seed != 0u ? seed : 0x9E3779B9u;
+
+    if (girl >= ARCADE_GIRLS || partner >= ARCADE_GIRLS || girl == partner) return false;
+    for (uint8_t g = 0; g < ARCADE_GIRLS; ++g) {
+        if (g != girl && g != partner) pool[pool_count++] = g;
+    }
+    for (unsigned a = 0; a < pool_count; ++a) {
+        for (unsigned b = a + 1u; b < pool_count; ++b) {
+            pairs[pair_count][0] = pool[a];
+            pairs[pair_count][1] = pool[b];
+            ++pair_count;
+        }
+    }
+    /* Random greedy draws; with 6 girls and 15 pairs one almost always
+       works at once. The last attempt drops the three-times limit. */
+    for (unsigned attempt = 0; attempt < 400u; ++attempt) {
+        const unsigned limit = attempt < 399u ? 3u : ARCADE_ROUNDS;
+        bool used[ARCADE_GIRLS * ARCADE_GIRLS / 2] = {false};
+        unsigned uses[ARCADE_GIRLS] = {0};
+        unsigned round;
+
+        for (round = 0; round < ARCADE_ROUNDS; ++round) {
+            unsigned candidates[ARCADE_GIRLS * ARCADE_GIRLS / 2], count = 0;
+
+            for (unsigned p = 0; p < pair_count; ++p) {
+                const uint8_t a = pairs[p][0], b = pairs[p][1];
+
+                if (used[p] || uses[a] >= limit || uses[b] >= limit) continue;
+                if (round > 0u && (a == out[round - 1u][0] || a == out[round - 1u][1] ||
+                                   b == out[round - 1u][0] || b == out[round - 1u][1])) {
+                    continue;
+                }
+                candidates[count++] = p;
+            }
+            if (count == 0u) break;
+            {
+                const unsigned p = candidates[schedule_random(&state) % count];
+                const bool swap = (schedule_random(&state) & 1u) != 0u;
+
+                used[p] = true;
+                ++uses[pairs[p][0]];
+                ++uses[pairs[p][1]];
+                out[round][0] = pairs[p][swap ? 1 : 0];
+                out[round][1] = pairs[p][swap ? 0 : 1];
+            }
+        }
+        if (round == ARCADE_ROUNDS) return true;
+    }
+    return false;
+}
+
 const ArcadeRoundSetup *arcade_run_round(const ArcadeRun *run, const ArcadeConfig *config)
 {
     return &config->ladder[run->round < ARCADE_ROUNDS ? run->round : ARCADE_ROUNDS - 1];

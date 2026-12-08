@@ -430,19 +430,36 @@ static struct {
 } cast;
 
 /* A new court and two new opponents in random swimsuits for the round. */
+/* The run's opponents, drawn once the team is picked
+   (arcade_opponent_schedule): no pair twice, nobody from the round before. */
+static uint8_t schedule[ARCADE_ROUNDS][2];
+static bool schedule_valid;
+
+static void draw_schedule(void)
+{
+    schedule_valid = arcade_opponent_schedule(run.girl, run.partner, random_next(), schedule);
+}
+
 static void draw_cast(void)
 {
     uint8_t taken = (uint8_t)((1u << run.girl) | (1u << run.partner));
+    const uint8_t last_court = cast.valid ? cast.court : 0xFFu;
 
     cast.valid = true;
     cast.round = run.round;
-    cast.court = (uint8_t)(random_next() % COURT_COUNT);
+    do {
+        cast.court = (uint8_t)(random_next() % COURT_COUNT);
+    } while (cast.court == last_court);
     for (unsigned n = 0; n < 2; ++n) {
         uint8_t girl;
 
-        do {
-            girl = (uint8_t)(random_next() % ARCADE_GIRLS);
-        } while ((taken >> girl) & 1u);
+        if (schedule_valid && run.round < ARCADE_ROUNDS) {
+            girl = schedule[run.round][n];
+        } else {
+            do {
+                girl = (uint8_t)(random_next() % ARCADE_GIRLS);
+            } while ((taken >> girl) & 1u);
+        }
         taken |= (uint8_t)(1u << girl);
         cast.girl[n] = girl;
         cast.suit[n] = random_swimsuit(girl);
@@ -537,6 +554,7 @@ static void take_team(void)
            sizeof partner_suit);
     cast.valid = false;
     arcade_run_team(&run, choice[CHOICE_GIRL], partner);
+    draw_schedule();
 }
 
 /* The round's points to win, written while the score is 0-0 so it lands
@@ -662,7 +680,7 @@ static bool game_select(void)
 static void begin_pick(void)
 {
     pick_step = 0u;
-    pick_cursor = run.girl < ARCADE_GIRLS ? run.girl : 0u;
+    pick_cursor = run.girl < ARCADE_GIRLS ? run.girl : arcade_ui_pick_girl_at(0u);
     picked_girl = ARCADE_NO_GIRL;
     pick_frames = 0u;
 }
@@ -727,6 +745,7 @@ static void pick_team(void)
     cast.valid = false;
     match_asked = false;
     arcade_run_team(&run, picked_girl, pick_cursor);
+    draw_schedule();
     fprintf(stderr, "[arcade] team picked: %s with %s\n", girl_name(run.girl), girl_name(run.partner));
 }
 
@@ -898,7 +917,9 @@ static ArcadeUiScreen pick_screen(uint8_t scene)
         if ((scene != SCENE_MENU && scene != SCENE_TITLE) || game_select()) return ARCADE_UI_NONE;
         return pick_step == 0u ? ARCADE_UI_PICK_GIRL : ARCADE_UI_PICK_PARTNER;
     case ARCADE_MATCH:
-        if (scene != SCENE_MATCH) return ARCADE_UI_NONE;
+        /* Between the picks or a won round and the next match: black, so
+           the title's exit and the main menu never show. */
+        if (scene != SCENE_MATCH) return game_select() ? ARCADE_UI_NONE : ARCADE_UI_TRANSITION;
         if (result_taken) return ARCADE_UI_ROUND_CLEAR;
         if (ui_screen == ARCADE_UI_ROUND_INTRO && ui_frame >= ROUND_INTRO_FRAMES) return ARCADE_UI_MATCH;
         if (ui_screen == ARCADE_UI_MATCH) return ARCADE_UI_MATCH;
