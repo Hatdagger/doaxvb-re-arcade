@@ -102,6 +102,7 @@ static uint32_t next_random(void)
 static void go(ArcadeUiScreen screen, uint32_t seconds)
 {
     movie = false;
+    view.live = false;
     view.screen = screen;
     view.frame = 0u;
     timer = seconds * FPS;
@@ -343,7 +344,7 @@ static void settle_bet(void)
 
 /* The attract loop: a movie with nothing over it, then over the island
    fly-around the title, the high scores and one girl's unlock grid. */
-enum { PREVIEW_MOVIE = 99, MOVIE_FRAMES = 600 };
+enum { PREVIEW_MOVIE = 99, PREVIEW_DEMO = 98, MOVIE_FRAMES = 600 };
 
 static void attract_next(void)
 {
@@ -413,6 +414,16 @@ static void step(void)
             }
         } else {
             select_frames = 0u;
+        }
+        if (view.live) {
+            /* The CPU demo, as on the cabinet: the serve lesson for 6 s
+               (after a point), then pass, spike and rules for 10 s each. */
+            const unsigned n = arcade_ui_lesson_of(view.screen);
+            if (view.frame >= (n == 0u ? 360u : 600u)) {
+                go((ArcadeUiScreen)(ARCADE_UI_LESSON_SERVE + (n + 1u) % ARCADE_UI_LESSONS), 0u);
+                view.live = true;
+            }
+            break;
         }
         if (view.frame >= (view.screen == ARCADE_UI_UNLOCKS ? 720u
                 : view.screen == ARCADE_UI_RATING ? 360u
@@ -621,17 +632,23 @@ EXPORT void preview_jump(uint32_t screen)
         arcade_run_reset(&run);
         go((ArcadeUiScreen)screen, 0u);
         break;
+    case PREVIEW_DEMO:
+        arcade_run_reset(&run);
+        go(ARCADE_UI_LESSON_SERVE, 0u);
+        view.live = true;
+        break;
     case ARCADE_UI_UNLOCKS: attract_page = 2u; lesson_pass = false; go(ARCADE_UI_UNLOCKS, 0u); break;
     case ARCADE_UI_HIGH_SCORES: attract_page = 1u; go(ARCADE_UI_HIGH_SCORES, 0u); view.highlight = -1; break;
     default: attract_page = 0u; arcade_run_reset(&run); go(ARCADE_UI_TITLE, 0u); break;
     }
 }
 
-EXPORT uint32_t preview_screen(void) { return view.screen; }
+EXPORT uint32_t preview_screen(void) { return view.live ? PREVIEW_DEMO : view.screen; }
 
 EXPORT uint32_t preview_scene(void)
 {
     if (movie && view.screen == ARCADE_UI_TITLE) return SCENE_MOVIE;
+    if (view.live) return SCENE_COURT;
     switch (view.screen) {
     case ARCADE_UI_TITLE: case ARCADE_UI_HIGH_SCORES: case ARCADE_UI_UNLOCKS: return SCENE_ISLAND;
     case ARCADE_UI_RATING: return SCENE_SHORE;

@@ -267,6 +267,35 @@ int main(void)
     arcade_ui_draw(&view, &canvas);
     check(shows("JUMP SERVE") && shows("UNDERHAND") && shows("OVERHAND"), "the three serves");
 
+    /* Over the CPU demo: a caption in the lower third, no dimming and no
+       drawn court, every step shown on some page. */
+    static const char *const steps[ARCADE_UI_LESSONS][7] = {
+        {"LINE UP", "TOSS", "SERVE", "OVERHAND", "UNDERHAND", "JUMP SERVE", NULL},
+        {"RECEIVE", "TOSS", "SET UP A SPIKE", "PLACE THE TOSS", NULL},
+        {"SPIKE", "AIM", "FEINT", "BACK ATTACK", "BLOCK", NULL},
+        {"RALLY POINT", "SERVE", "NO LINES", "WIN BY TWO", "ROUND CLEAR", NULL},
+    };
+    view.live = true;
+    for (unsigned n = 0u; n < ARCADE_UI_LESSONS; ++n) {
+        view.screen = (ArcadeUiScreen)(ARCADE_UI_LESSON_SERVE + n);
+        bool seen[8] = {false};
+        for (uint32_t frame = 0u; frame < 1200u; frame += 20u) {
+            view.frame = frame;
+            arcade_ui_draw(&view, &canvas);
+            check(shows(topics[n]), "a live lesson is titled");
+            for (uint32_t i = 0u; i < canvas.count; ++i) {
+                const RecompCanvasItem *it = &canvas.item[i];
+                check(it->kind != RECOMP_CANVAS_FILL || it->h < 120.0f, "a live lesson never dims the match");
+                if (frame >= 30u && it->kind == RECOMP_CANVAS_TEXT) {
+                    check(it->y >= 340.0f, "a live lesson stays in the lower third");
+                }
+            }
+            for (unsigned r = 0u; steps[n][r] != NULL; ++r) seen[r] = seen[r] || shows(steps[n][r]);
+        }
+        for (unsigned r = 0u; steps[n][r] != NULL; ++r) check(seen[r], "a live lesson shows every step");
+    }
+    view.live = false;
+
     /* The operator menu shows the run length by name. */
     {
         static ArcadeConfig op;
