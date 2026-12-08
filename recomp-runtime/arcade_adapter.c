@@ -440,6 +440,25 @@ static void draw_schedule(void)
     schedule_valid = arcade_opponent_schedule(run.girl, run.partner, random_next(), schedule);
 }
 
+/* Courts by time of day (table 0x2A7A40, see docs/arcade-mode.md):
+   rounds 1-3 morning, 4-6 afternoon, 7-8 evening. No jungle in the
+   evening; Bass Island (9) only exists in the afternoon. Never the same
+   court twice in a row. */
+static uint8_t court_for_round(uint8_t round, uint8_t last_court)
+{
+    static const uint8_t morning[] = {0u, 3u, 6u};
+    static const uint8_t afternoon[] = {1u, 4u, 7u, 9u};
+    static const uint8_t evening[] = {2u, 5u};
+    const uint8_t *courts = round < 3u ? morning : round < 6u ? afternoon : evening;
+    const unsigned count = round < 3u ? 3u : round < 6u ? 4u : 2u;
+    uint8_t court;
+
+    do {
+        court = courts[random_next() % count];
+    } while (court == last_court);
+    return court;
+}
+
 static void draw_cast(void)
 {
     uint8_t taken = (uint8_t)((1u << run.girl) | (1u << run.partner));
@@ -447,9 +466,7 @@ static void draw_cast(void)
 
     cast.valid = true;
     cast.round = run.round;
-    do {
-        cast.court = (uint8_t)(random_next() % COURT_COUNT);
-    } while (cast.court == last_court);
+    cast.court = court_for_round(run.round, last_court);
     for (unsigned n = 0; n < 2; ++n) {
         uint8_t girl;
 
@@ -1165,6 +1182,9 @@ void recomp_arcade_frame(void)
             result_taken = false;
             answered = false;
             if (!match_asked && menu_frames >= MENU_SETTLE_FRAMES && menu_idle()) {
+                /* Leaving the title marks every slot as a person, which
+                   pauses round 1 asking for controllers: write ours again. */
+                if (!game_select()) set_people();
                 start_round();
             }
         } else if (scene == SCENE_MATCH) {
@@ -1182,7 +1202,11 @@ void recomp_arcade_frame(void)
             } else if (run.state == ARCADE_MATCH) {
                 /* Won: show the results, then on to the next round. */
                 hide = HIDE_ALL;
-                if (!answered && ++results_frames >= RESULTS_SHOW_FRAMES) {
+                if (answered) {
+                    /* From round 2 on the results wait can stick at 1200
+                       after the answer; keep it at 0 until they close. */
+                    if ((int32_t)*recomp_memory_u32(RESULTS_WAIT) > 0) *recomp_memory_u32(RESULTS_WAIT) = 0u;
+                } else if (++results_frames >= RESULTS_SHOW_FRAMES) {
                     answer_results(RESULTS_CHARACTER_SELECT);
                 } else {
                     hold_results();
