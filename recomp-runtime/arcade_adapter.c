@@ -210,7 +210,7 @@ static uint16_t last_award; /* the suit it awarded, ARCADE_NO_SUIT for none */
 
 /* ---- Input ---------------------------------------------------------------- */
 
-typedef enum Hide { HIDE_NONE, HIDE_START, HIDE_ALL } Hide;
+typedef enum Hide { HIDE_NONE, HIDE_START, HIDE_ALL, HIDE_ALL_BUT_START } Hide;
 
 static RecompInputSampleSource inner;
 static Hide hide;
@@ -254,6 +254,12 @@ bool recomp_arcade_sample(uint32_t port, RecompInputGamepad *gamepad)
         *gamepad = idle;
     } else if (hide == HIDE_START) {
         gamepad->buttons &= (uint16_t)~(BUTTON_START | BUTTON_BACK);
+    } else if (hide == HIDE_ALL_BUT_START) {
+        const uint16_t start = gamepad->buttons & BUTTON_START;
+        const RecompInputGamepad idle = {0};
+
+        *gamepad = idle;
+        gamepad->buttons = start;
     }
     if (port == 0u) {
         if (auto_buttons == 0u && !auto_a && !auto_b) {
@@ -898,11 +904,13 @@ enum {
     ATTRACT_TITLE_FRAMES = 8 * FPS,
     ATTRACT_SCORES_FRAMES = 8 * FPS,
     ATTRACT_UNLOCKS_FRAMES = 12 * FPS,
+    ATTRACT_SKIP_FRAMES = 15 * FPS,
     ROUND_INTRO_FRAMES = 3 * FPS,
 };
 
 static ArcadeUiScreen ui_screen;
-static uint32_t ui_frame, attract_frame;
+static uint32_t ui_frame, attract_frame, skip_frames;
+static bool attract_skip;
 static uint8_t unlock_girl;
 static RecompCanvas canvas;
 
@@ -910,6 +918,16 @@ static RecompCanvas canvas;
    grid in turn. */
 static ArcadeUiScreen attract_page(void)
 {
+    /* START on a score or unlock page: back to the plain island for 15 s,
+       then the pages go on. */
+    if (attract_skip) {
+        attract_skip = false;
+        skip_frames = ATTRACT_SKIP_FRAMES;
+    }
+    if (skip_frames > 0u) {
+        if (--skip_frames == 0u) attract_frame = ATTRACT_TITLE_FRAMES; /* on to the scores */
+        return ARCADE_UI_TITLE;
+    }
     const uint32_t cycle = ATTRACT_TITLE_FRAMES + ATTRACT_SCORES_FRAMES + ATTRACT_UNLOCKS_FRAMES;
     const uint32_t at = attract_frame++ % cycle;
 
@@ -1150,8 +1168,16 @@ void recomp_arcade_frame(void)
            button. With one, START leaves the movie or demo for the title,
            and on the title it opens the picker over the turning island
            instead of the game's menus. */
-        hide = arcade_has_credit(&coins, &config) ? HIDE_NONE : HIDE_ALL;
+        /* Without a credit START still skips the movies and the CPU demo
+           to the island (the game's own skip); on the island it does
+           nothing but bring back the plain coin page (see attract_page). */
+        hide = arcade_has_credit(&coins, &config) ? HIDE_NONE
+             : scene == SCENE_ATTRACT_MOVIE || scene == SCENE_ATTRACT ? HIDE_ALL_BUT_START
+                                                                      : HIDE_ALL;
         if (scene != SCENE_MATCH) answered = false; /* the last run's results are gone */
+        if (scene == SCENE_TITLE && !arcade_has_credit(&coins, &config) && (pressed_buttons & BUTTON_START) != 0u) {
+            attract_skip = true;
+        }
         if (scene == SCENE_TITLE && hide == HIDE_NONE && !game_select()) {
             hide = HIDE_ALL;
             if ((pressed_buttons & BUTTON_START) != 0u && arcade_run_start(&run, &coins, &config)) {
