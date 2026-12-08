@@ -1774,3 +1774,39 @@ uint32_t arcade_ui_bet_step(uint32_t bet, int direction, uint32_t max)
     if (direction < 0) return bet < step ? 0u : bet - step;
     return bet;
 }
+
+void arcade_ui_operator_change(ArcadeConfig *config, uint8_t row, int direction)
+{
+    switch (row) {
+    case ARCADE_UI_OP_COINS_PER_CREDIT: {
+        int value = config->coins_per_credit + direction;
+        config->coins_per_credit = (uint8_t)(value < 1 ? 1 : (value > 9 ? 9 : value));
+        break;
+    }
+    case ARCADE_UI_OP_FREE_PLAY: config->free_play = !config->free_play; break;
+    case ARCADE_UI_OP_CONTINUE_SECONDS: {
+        int value = config->continue_seconds + direction * 5;
+        config->continue_seconds = (uint8_t)(value < 5 ? 5 : (value > 30 ? 30 : value));
+        break;
+    }
+    case ARCADE_UI_OP_SUITS_PER_ROUND: config->suits_per_round = config->suits_per_round == 1u ? 2u : 1u; break;
+    case ARCADE_UI_OP_RUNS_OFFERED: {
+        /* All three, two of them, or none (the fixed trip only). */
+        static const uint8_t sets[5] = {ARCADE_RUN_ALL, ARCADE_RUN_SHORT | ARCADE_RUN_REGULAR,
+            ARCADE_RUN_REGULAR | ARCADE_RUN_EXTENDED, ARCADE_RUN_SHORT | ARCADE_RUN_EXTENDED, 0u};
+        unsigned at = 0u;
+        while (at < 5u && sets[at] != (config->runs_offered & ARCADE_RUN_ALL)) ++at;
+        at = (at % 5u + (direction > 0 ? 1u : 4u)) % 5u;
+        arcade_config_set_offered(config, sets[at]);
+        break;
+    }
+    case ARCADE_UI_OP_RUN_LENGTH: {
+        static const uint8_t lengths[3] = {ARCADE_ROUNDS_SHORT, ARCADE_ROUNDS_REGULAR, ARCADE_ROUNDS};
+        unsigned at = config->rounds <= 3u ? 0u : config->rounds <= 6u ? 1u : 2u;
+        at = (at + (direction > 0 ? 1u : 2u)) % 3u;
+        arcade_config_set_rounds(config, lengths[at]);
+        break;
+    }
+    default: break;
+    }
+}

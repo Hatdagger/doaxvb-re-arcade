@@ -337,6 +337,23 @@ ArcadeVersusOutcome arcade_versus_rematch_answer(ArcadeVersus *versus, bool take
 
 /* ---- The arcade file ---------------------------------------------------- */
 
+/* The operator menu's settings as the arcade file keeps them. */
+typedef struct ArcadeSettings {
+    bool saved; /* false: the file holds none, the defaults stand */
+    uint8_t coins_per_credit;
+    bool free_play;
+    uint8_t continue_seconds;
+    uint8_t suits_per_round;
+    uint8_t rounds;
+    uint8_t runs_offered;
+} ArcadeSettings;
+
+/* Copies the config's operator settings into `settings` (marked saved). */
+void arcade_settings_store(ArcadeSettings *settings, const ArcadeConfig *config);
+/* Applies saved settings to the config, values out of range left as they
+   are; nothing when none were saved. */
+void arcade_settings_apply(const ArcadeSettings *settings, ArcadeConfig *config);
+
 typedef struct ArcadeProgress {
     ArcadeWardrobe wardrobe;
     ArcadeHighScores scores;
@@ -349,13 +366,15 @@ typedef struct ArcadeProgress {
     uint8_t coins;
     /* Who unlocked each suit first: three initials, all 0 for none. */
     char unlocked_by[ARCADE_SUIT_END][ARCADE_NAME_LENGTH];
+    /* The operator menu's settings (version 4). */
+    ArcadeSettings settings;
 } ArcadeProgress;
 
 /* Bytes the serialized form takes. */
 size_t arcade_progress_size(void);
 /* Writes the progress into `out` (arcade_progress_size() bytes). */
 void arcade_progress_write(const ArcadeProgress *progress, uint8_t *out);
-/* Reads progress back (this version or version 1, which had no credits);
+/* Reads progress back (this version or an older one, missing parts empty);
    false (and `progress` emptied) when the bytes are not a valid arcade file. */
 bool arcade_progress_read(ArcadeProgress *progress, const uint8_t *in, size_t size);
 

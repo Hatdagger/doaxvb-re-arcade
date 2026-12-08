@@ -48,7 +48,20 @@ limiting them to unlocked ones waits for a release.
 
 - **Coins and credits.** The coin switch is counted on its closing edge, with
   edges within 25 ms of the last coin ignored as bounce. Coins per credit and
-  free play are operator settings.
+  free play are operator settings. On free play the screens read FREE PLAY / PUSH
+  START, and the coin button also works as START, so a cabinet's coin
+  switch can stay wired as a plain button.
+- **Operator menu.** F2 (the test/service switch arcade encoders and MAME
+  use; the game window needs focus) opens it whenever no run is on. Up/down
+  pick a row, left/right change it: coins per credit (1-9), free play,
+  continue seconds (5-30), suits per round (1/2), the fixed trip, and the
+  trips offered (all three, two of them, or none). A or START on RESET
+  SCORES / RESET UNLOCKS clears the table / the arcade wardrobe and its
+  initials. DONE, B or F2 again saves and closes. The game gets no buttons
+  while it is open. Settings live in the arcade file (version 4) and survive
+  restarts. Until the menu has saved once, `RECOMP_ARCADE_FREE_PLAY=1`,
+  `RECOMP_ARCADE_ROUNDS` and `RECOMP_ARCADE_RUNS` set them; after that the
+  file wins and those variables are ignored.
 - **Run.** START with a credit opens team select: the player picks a girl,
   her swimsuit and a partner. Then the run's rounds follow, each against a
   new CPU pair on a new court.
@@ -59,7 +72,7 @@ limiting them to unlocked ones waits for a release.
   back to the partner). The operator sets which lengths are offered and the
   preselected one: all, some, or one/none, which shows no choice
   (`RECOMP_ARCADE_RUNS`, e.g. `3,6,8` or `6`, and `RECOMP_ARCADE_ROUNDS` for
-  the preselected one, until the operator menu stores them). A run keeps the
+  the preselected one, until the operator menu has saved). A run keeps the
   length it started with. Time of day by
   round (morning / afternoon / evening): short 1/1/1, regular 2/2/2,
   extended 3/3/2. High score rows record the run's length ("ALL 6").
@@ -102,7 +115,7 @@ Each suit remembers who unlocked it first: a run's first unlocks (suits
 nobody owned before) are signed with its three initials at name entry, and
 the unlock grid can show them. Name entry is offered when a run ranks or
 unlocked a suit first; otherwise GAME OVER. File version 3 stores the
-initials; versions 1 and 2 still load.
+initials and version 4 the operator settings; versions 1 to 3 still load.
 
 The arcade file holds swimsuit ownership, the high score table and coin, run
 and clear counters. Its layout is a 4-byte `DXAR` tag, a version, the body
