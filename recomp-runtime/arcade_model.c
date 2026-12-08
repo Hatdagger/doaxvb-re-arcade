@@ -15,6 +15,7 @@ void arcade_config_default(ArcadeConfig *config)
     memset(config, 0, sizeof *config);
     config->coins_per_credit = 1;
     config->free_play = false;
+    config->clean_attract = true;
     config->continue_seconds = 10;
     config->suits_per_round = 1;
     config->continue_penalty_percent = 0;
@@ -683,7 +684,8 @@ ArcadeVersusOutcome arcade_versus_rematch_answer(ArcadeVersus *versus, bool take
            (version 2) u16 credits, u8 coins towards the next credit, pad,
            (version 3) unlocked_by[ARCADE_SUIT_END][3] initials, 0 = none,
            (version 4) operator settings: saved, coins per credit, free play,
-           continue seconds, suits per round, rounds, runs offered, pad,
+           continue seconds, suits per round, rounds, runs offered,
+           clean attract (0 unset, 1 on, 2 off),
      u32 checksum of the body (FNV-1a). */
 enum {
     FILE_VERSION = 4,
@@ -769,6 +771,7 @@ void arcade_progress_write(const ArcadeProgress *progress, uint8_t *out)
         field[4] = set->suits_per_round;
         field[5] = set->rounds;
         field[6] = set->runs_offered;
+        field[7] = set->saved ? (set->clean_attract ? 1u : 2u) : 0u;
     }
     put32(body + BODY_SIZE, checksum(body, BODY_SIZE));
 }
@@ -823,6 +826,7 @@ bool arcade_progress_read(ArcadeProgress *progress, const uint8_t *in, size_t si
         set->suits_per_round = field[4];
         set->rounds = field[5];
         set->runs_offered = field[6];
+        set->clean_attract = field[7] != 2u;
     }
     return true;
 }
@@ -836,6 +840,7 @@ void arcade_settings_store(ArcadeSettings *settings, const ArcadeConfig *config)
     settings->suits_per_round = config->suits_per_round;
     settings->rounds = config->rounds;
     settings->runs_offered = config->runs_offered;
+    settings->clean_attract = config->clean_attract;
 }
 
 void arcade_settings_apply(const ArcadeSettings *settings, ArcadeConfig *config)
@@ -845,6 +850,7 @@ void arcade_settings_apply(const ArcadeSettings *settings, ArcadeConfig *config)
         config->coins_per_credit = settings->coins_per_credit;
     }
     config->free_play = settings->free_play;
+    config->clean_attract = settings->clean_attract;
     if (settings->continue_seconds >= 5u && settings->continue_seconds <= 60u) {
         config->continue_seconds = settings->continue_seconds;
     }

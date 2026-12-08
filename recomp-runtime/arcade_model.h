@@ -59,6 +59,10 @@ typedef struct ArcadeRoundSetup {
 typedef struct ArcadeConfig {
     uint8_t coins_per_credit; /* 1 or more */
     bool free_play;
+    /* Attract without the game's attract movie and CPU demo, so no girls
+       show until someone puts a coin in or presses START: for a public
+       cabinet. On by default. */
+    bool clean_attract;
     uint8_t continue_seconds;
     uint8_t suits_per_round; /* 1 or 2 */
     /* Score lost from the run's total for each continue, in percent. */
@@ -346,6 +350,7 @@ typedef struct ArcadeSettings {
     uint8_t suits_per_round;
     uint8_t rounds;
     uint8_t runs_offered;
+    bool clean_attract;
 } ArcadeSettings;
 
 /* Copies the config's operator settings into `settings` (marked saved). */

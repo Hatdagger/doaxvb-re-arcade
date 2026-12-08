@@ -480,6 +480,7 @@ static int test_file(void)
         arcade_config_default(&config);
         config.coins_per_credit = 3;
         config.free_play = true;
+        config.clean_attract = false;
         config.continue_seconds = 20;
         arcade_config_set_rounds(&config, ARCADE_ROUNDS_SHORT);
         arcade_config_set_offered(&config, ARCADE_RUN_SHORT);
@@ -499,13 +500,14 @@ static int test_file(void)
         arcade_config_default(&config);
         arcade_settings_apply(&back.settings, &config);
         CHECK(config.coins_per_credit == 3 && config.free_play && config.continue_seconds == 20);
+        CHECK(!config.clean_attract);
         CHECK(config.rounds == ARCADE_ROUNDS_SHORT && config.runs_offered == ARCADE_RUN_SHORT);
         CHECK(config.ladder[2].points_to_win == 7);
         /* Nothing saved: the defaults stand. */
         ArcadeSettings none = {0};
         arcade_config_default(&config);
         arcade_settings_apply(&none, &config);
-        CHECK(config.coins_per_credit == 1 && !config.free_play);
+        CHECK(config.coins_per_credit == 1 && !config.free_play && config.clean_attract);
         CHECK(config.rounds == ARCADE_ROUNDS_REGULAR && config.runs_offered == ARCADE_RUN_ALL);
     }
 

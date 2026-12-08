@@ -54,14 +54,20 @@ limiting them to unlocked ones waits for a release.
 - **Operator menu.** F2 (the test/service switch arcade encoders and MAME
   use; the game window needs focus) opens it whenever no run is on. Up/down
   pick a row, left/right change it: coins per credit (1-9), free play,
-  continue seconds (5-30), suits per round (1/2), the fixed trip, and the
-  trips offered (all three, two of them, or none). A or START on RESET
+  continue seconds (5-30), suits per round (1/2), the fixed trip, the
+  trips offered (all three, two of them, or none), and ATTRACT MOVIES. A or START on RESET
   SCORES / RESET UNLOCKS clears the table / the arcade wardrobe and its
   initials. DONE, B or F2 again saves and closes. The game gets no buttons
   while it is open. Settings live in the arcade file (version 4) and survive
   restarts. Until the menu has saved once, `RECOMP_ARCADE_FREE_PLAY=1`,
   `RECOMP_ARCADE_ROUNDS` and `RECOMP_ARCADE_RUNS` set them; after that the
   file wins and those variables are ignored.
+- **Clean attract** (ATTRACT MOVIES OFF, the default). For a public
+  cabinet, no girls show until someone puts a coin in or presses START:
+  the game's attract movie and CPU demo are skipped back to the island as
+  soon as they start (covered meanwhile), so attract is the island pan with
+  the title, scores, unlock and How to Play pages. Turn the movies back on
+  for a home setup.
 - **Run.** START with a credit opens team select: the player picks a girl,
   her swimsuit and a partner. Then the run's rounds follow, each against a
   new CPU pair on a new court.
