@@ -355,6 +355,28 @@ int main(void)
     arcade_ui_draw(&view, &canvas);
     check(shows("SIGN YOUR UNLOCKS"), "a run that did not rank signs its unlocks");
 
+    /* Attract shows no girls: no portraits on any attract page. */
+    {
+        static const ArcadeUiScreen attract[] = {ARCADE_UI_TITLE, ARCADE_UI_HIGH_SCORES, ARCADE_UI_UNLOCKS,
+            ARCADE_UI_LESSON_SERVE, ARCADE_UI_LESSON_PASS, ARCADE_UI_LESSON_SPIKE, ARCADE_UI_LESSON_RULES,
+            ARCADE_UI_RATING};
+        for (unsigned k = 0u; k < sizeof attract / sizeof attract[0]; ++k) {
+            view.screen = attract[k];
+            view.frame = 300u;
+            arcade_ui_draw(&view, &canvas);
+            for (uint32_t i = 0u; i < canvas.count; ++i) {
+                check(!(canvas.item[i].kind == RECOMP_CANVAS_SPRITE && canvas.item[i].sprite == RECOMP_CANVAS_SPRITE_GIRL),
+                    "no girl portraits in attract");
+            }
+        }
+    }
+    view.screen = ARCADE_UI_RATING;
+    view.frame = 72u;
+    arcade_ui_draw(&view, &canvas);
+    check(shows("MATURE 17+") && shows("Gambling") && shows("Mature Sexual Themes") && shows("Nudity") &&
+              shows("This fan-made arcade edition has not been rated."),
+        "the rating card");
+
     /* What the game side publishes is what the presenter takes. */
     static RecompCanvas taken;
     recomp_overlay_canvas_publish(&canvas);
