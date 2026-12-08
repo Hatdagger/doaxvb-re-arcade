@@ -568,11 +568,11 @@ static void draw_match(RecompCanvas *c, const ArcadeUiView *v)
 
 static void draw_round_clear(RecompCanvas *c, const ArcadeUiView *v)
 {
-    /* A strip low on the screen, over the game's own results menu (its
-       buttons sit at y 376..426): the girls' comment and its subtitles
-       above stay in view. */
+    /* A strip over the game's own results score panel (measured at y
+       292..366; its buttons below are masked): the girls' comment stays in
+       view above and its subtitle line (y 422..442) below. */
     const float in = ease(v->frame, 0u, 16u);
-    const float y = 368.0f, h = 68.0f;
+    const float y = 286.0f, h = 86.0f;
     banner(c, y, h, 0xF0FF7FA6u, 0xF8E8457Au, in); /* opaque enough to hide the menu */
     Line line;
     line_clear(&line);
@@ -583,30 +583,30 @@ static void draw_round_clear(RecompCanvas *c, const ArcadeUiView *v)
         put(&line, " CLEAR!");
     }
     const float slide = (1.0f - ease(v->frame, 0u, 18u)) * 200.0f;
-    heading(c, 24.0f - slide, y + 8.0f, 30.0f, RECOMP_CANVAS_LEFT, with_alpha(WHITE, in), line.text);
+    heading(c, 24.0f - slide, y + 12.0f, 32.0f, RECOMP_CANVAS_LEFT, with_alpha(WHITE, in), line.text);
 
     const bool award = v->new_suit != ARCADE_NO_SUIT;
     if (award) {
         const float sa = ease(v->frame, 90u, 20u);
-        recomp_canvas_sprite(c, RECOMP_CANVAS_SPRITE_SUIT, v->new_suit, 24.0f, y + 42.0f, 20.0f, 20.0f,
+        recomp_canvas_sprite(c, RECOMP_CANVAS_SPRITE_SUIT, v->new_suit, 24.0f, y + 54.0f, 22.0f, 22.0f,
             with_alpha(0xFF000000u | ((uint32_t)v->new_suit * 2654435761u >> 8), sa), NULL);
         line_clear(&line);
         put(put_plain(put(&line, "NEW SWIMSUIT No."), v->new_suit), " for ");
         team_name(&line, v->girl, v->partner);
-        text(c, 50.0f, y + 45.0f, 14.0f, RECOMP_CANVAS_LEFT, with_alpha(GOLD, sa), line.text);
+        text(c, 52.0f, y + 57.0f, 15.0f, RECOMP_CANVAS_LEFT, with_alpha(GOLD, sa), line.text);
     }
 
     const float pa = ease(v->frame, 20u, 20u);
     const float right = SCREEN_W - 24.0f;
-    text(c, right - 150.0f, y + 12.0f, 13.0f, RECOMP_CANVAS_RIGHT, with_alpha(0xFFFFE3EEu, pa), "PRIZE");
+    text(c, right - 150.0f, y + 18.0f, 13.0f, RECOMP_CANVAS_RIGHT, with_alpha(0xFFFFE3EEu, pa), "PRIZE");
     line_clear(&line);
     put_number(put(&line, "+"), count_up(v->prize, v->frame, 30u, 50u));
-    heading(c, right, y + 6.0f, 22.0f, RECOMP_CANVAS_RIGHT, with_alpha(GOLD, pa), line.text);
-    text(c, right - 150.0f, y + 42.0f, 13.0f, RECOMP_CANVAS_RIGHT, with_alpha(0xFFFFE3EEu, pa), "SCORE");
+    heading(c, right, y + 12.0f, 24.0f, RECOMP_CANVAS_RIGHT, with_alpha(GOLD, pa), line.text);
+    text(c, right - 150.0f, y + 52.0f, 13.0f, RECOMP_CANVAS_RIGHT, with_alpha(0xFFFFE3EEu, pa), "SCORE");
     line_clear(&line);
     const uint32_t before = v->score >= v->prize ? v->score - v->prize : 0u;
     put_number(&line, before + count_up(v->score - before, v->frame, 30u, 50u));
-    heading(c, right, y + 36.0f, 22.0f, RECOMP_CANVAS_RIGHT, with_alpha(WHITE, pa), line.text);
+    heading(c, right, y + 46.0f, 24.0f, RECOMP_CANVAS_RIGHT, with_alpha(WHITE, pa), line.text);
 }
 
 static void draw_continue(RecompCanvas *c, const ArcadeUiView *v)
