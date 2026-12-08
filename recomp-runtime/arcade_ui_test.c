@@ -280,6 +280,29 @@ int main(void)
         saw_cast = saw_cast || shows("Christie");
     }
     check(saw_cast, "the cast rolls by");
+    /* The roll stops for the QR codes: the prompt stays put a while. */
+    {
+        float last_y = -1000.0f;
+        unsigned still = 0u, best_still = 0u;
+        bool saw_notice = false;
+        for (uint32_t frame = 0u; frame < arcade_ui_credits_frames(); frame += 30u) {
+            view.frame = frame;
+            arcade_ui_draw(&view, &canvas);
+            saw_notice = saw_notice || shows("Koei Tecmo Games or Team NINJA.");
+            float y = -1000.0f;
+            for (uint32_t i = 0u; i < canvas.count; ++i) {
+                if (canvas.item[i].kind == RECOMP_CANVAS_TEXT &&
+                    strcmp(recomp_canvas_text(&canvas, &canvas.item[i]), "SCAN TO VISIT ON GITHUB") == 0) {
+                    y = canvas.item[i].y;
+                }
+            }
+            still = y > -1000.0f && y == last_y ? still + 1u : 0u;
+            if (still > best_still) best_still = still;
+            last_y = y;
+        }
+        check(best_still * 30u >= 14u * 60u, "the roll pauses on the QR codes");
+        check(saw_notice, "the credits carry the fan project notice");
+    }
     check(arcade_ui_credits_frames() > 40u * 60u && arcade_ui_credits_frames() < 120u * 60u, "the roll is about a minute");
     view.frame = arcade_ui_credits_frames() - 120u;
     arcade_ui_draw(&view, &canvas);

@@ -2,6 +2,7 @@
 /* Arcade mode's overlay screens; see arcade_ui.h. Freestanding: no C
    library calls, so the browser preview compiles this file unchanged. */
 #include "arcade_ui.h"
+#include "arcade_qr.h"
 
 #include <stddef.h>
 
@@ -1387,7 +1388,7 @@ static void draw_lesson(RecompCanvas *c, const ArcadeUiView *v)
    so the calm scene stays in view. */
 
 typedef enum CreditKind { CREDIT_GAP = 0, CREDIT_HEADING, CREDIT_LINE, CREDIT_SMALL, CREDIT_CAST, CREDIT_TEAM,
-    CREDIT_TRIP } CreditKind;
+    CREDIT_TRIP, CREDIT_QR, CREDIT_FINE } CreditKind;
 
 typedef struct Credit {
     uint8_t kind;
@@ -1415,6 +1416,20 @@ static const Credit credits_roll[] = {
     {CREDIT_HEADING, "MUSIC"},
     {CREDIT_SMALL, "From the original game"},
     {CREDIT_GAP, NULL},
+    /* The roll stops here a while so the codes can be scanned. */
+    {CREDIT_QR, NULL},
+    {CREDIT_GAP, NULL},
+    {CREDIT_HEADING, "UNOFFICIAL FAN PROJECT"},
+    {CREDIT_FINE, "Non-commercial. Not affiliated with or endorsed by"},
+    {CREDIT_FINE, "Koei Tecmo Games or Team NINJA."},
+    {CREDIT_FINE, "DEAD OR ALIVE and all game content are trademarks"},
+    {CREDIT_FINE, "and copyrights of their respective owners."},
+    {CREDIT_FINE, "Runs from the operator's own legally owned disc;"},
+    {CREDIT_FINE, "no game files are distributed with this software."},
+    {CREDIT_FINE, "Free play: no money is charged to play."},
+    {CREDIT_FINE, "The recompilation and arcade mode are free software"},
+    {CREDIT_FINE, "(GPL-3.0), provided as is, without any warranty."},
+    {CREDIT_GAP, NULL},
     {CREDIT_HEADING, "AND YOU"},
     {CREDIT_LINE, "Thanks for playing!"},
 };
@@ -1422,6 +1437,33 @@ static const Credit credits_roll[] = {
 /* Pixels a second: an easy read. */
 static const float CREDITS_SPEED = 32.0f;
 enum { CREDITS_HOLD_FRAMES = 12 * FPS };
+
+/* A QR code as few filled rectangles as possible: each run of dark
+   modules in a row, grown down while the rows below repeat it. */
+static void draw_qr(RecompCanvas *c, const ArcadeQr *code, float x, float y, float module, uint32_t argb)
+{
+    uint64_t left[41];
+    const unsigned n = code->size;
+    for (unsigned r = 0u; r < n; ++r) left[r] = code->row[r];
+    for (unsigned r = 0u; r < n; ++r) {
+        unsigned col = 0u;
+        while (col < n) {
+            if ((left[r] >> col & 1u) == 0u) {
+                ++col;
+                continue;
+            }
+            unsigned w = 0u;
+            while (col + w < n && (left[r] >> (col + w) & 1u) != 0u) ++w;
+            const uint64_t run = (w >= 64u ? ~0ull : ((1ull << w) - 1u)) << col;
+            unsigned h = 1u;
+            while (r + h < n && (left[r + h] & run) == run) ++h;
+            for (unsigned k = 0u; k < h; ++k) left[r + k] &= ~run;
+            recomp_canvas_fill(c, x + (float)col * module, y + (float)r * module, (float)w * module,
+                (float)h * module, 0.0f, argb, argb);
+            col += w;
+        }
+    }
+}
 
 /* Fade near the top and bottom of the window. */
 static float credit_edge(float y)
@@ -1446,6 +1488,8 @@ static float credit_height(uint8_t kind)
     case CREDIT_CAST: return 4.0f * 72.0f;
     case CREDIT_TEAM: return 74.0f;
     case CREDIT_TRIP: return 34.0f;
+    case CREDIT_QR: return 266.0f;
+    case CREDIT_FINE: return 19.0f;
     default: return 0.0f;
     }
 }
@@ -1462,7 +1506,7 @@ static void credit_draw(RecompCanvas *c, const ArcadeUiView *v, uint8_t kind, co
     Line line;
     /* Only what is on screen goes on the canvas. */
     const float last = kind == CREDIT_TEAM ? 58.0f : 0.0f;
-    if (kind != CREDIT_CAST && (y < -50.0f || y + last > SCREEN_H - 10.0f)) return;
+    if (kind != CREDIT_CAST && kind != CREDIT_QR && (y < -50.0f || y + last > SCREEN_H - 10.0f)) return;
     switch (kind) {
     case CREDIT_HEADING:
         recomp_canvas_text_at(c, mid, y, 15.0f, RECOMP_CANVAS_CENTER, RECOMP_CANVAS_FONT_DISPLAY, with_alpha(GOLD, a),
@@ -1491,6 +1535,37 @@ static void credit_draw(RecompCanvas *c, const ArcadeUiView *v, uint8_t kind, co
         credit_text(c, mid - 92.0f, y + 58.0f, 13.0f, RECOMP_CANVAS_CENTER, WHITE, a, arcade_ui_girl_name(v->girl));
         credit_text(c, mid + 92.0f, y + 58.0f, 13.0f, RECOMP_CANVAS_CENTER, WHITE, a, arcade_ui_girl_name(v->partner));
         break;
+    case CREDIT_FINE:
+        credit_text(c, mid, y, 12.0f, RECOMP_CANVAS_CENTER, 0xFFE6F4FFu, a, s);
+        break;
+    case CREDIT_QR: {
+        /* Two codes side by side on white, the repository under each. */
+        static const char *const titles[ARCADE_QR_COUNT] = {"ORIGINAL PROJECT", "ARCADE EDITION"};
+        static const char *const shown[ARCADE_QR_COUNT] = {"github.com/NoRain211/doaxvb-re",
+            "github.com/Hatdagger/doaxvb-re-arcade"};
+        if (y > -40.0f && y < SCREEN_H - 30.0f) {
+            recomp_canvas_text_at(c, mid, y, 15.0f, RECOMP_CANVAS_CENTER, RECOMP_CANVAS_FONT_DISPLAY,
+                with_alpha(GOLD, credit_edge(y)), with_alpha(INK, credit_edge(y)), "SCAN TO VISIT ON GITHUB");
+        }
+        for (unsigned q = 0u; q < ARCADE_QR_COUNT; ++q) {
+            const ArcadeQr *code = &arcade_qr[q];
+            /* Both cards the size of the larger code, each code centred. */
+            const float module = 5.0f, side = 33.0f * module + 8.0f * module;
+            const float inset = (side - (float)code->size * module) * 0.5f;
+            const float qx = mid + (q == 0u ? -side - 24.0f : 24.0f), qy = y + 28.0f;
+            const float qa = credit_edge(qy + side * 0.5f);
+            if (qy + side > -20.0f && qy < SCREEN_H) {
+                recomp_canvas_fill(c, qx, qy, side, side, 6.0f, with_alpha(WHITE, qa), with_alpha(WHITE, qa));
+                draw_qr(c, code, qx + inset, qy + inset, module, with_alpha(0xFF000000u, qa));
+            }
+            const float ty = qy + side + 8.0f;
+            if (ty > -40.0f && ty + 18.0f < SCREEN_H - 10.0f) {
+                credit_text(c, qx + side * 0.5f, ty, 13.0f, RECOMP_CANVAS_CENTER, GOLD, credit_edge(ty), titles[q]);
+                credit_text(c, qx + side * 0.5f, ty + 17.0f, 11.0f, RECOMP_CANVAS_CENTER, WHITE, credit_edge(ty), shown[q]);
+            }
+        }
+        break;
+    }
     case CREDIT_CAST:
         /* Two to a row, in character select's order. */
         for (unsigned slot = 0u; slot < ARCADE_GIRLS; ++slot) {
@@ -1517,9 +1592,36 @@ static float credits_height(void)
     return total;
 }
 
+/* The roll pauses with the QR codes in the middle of the window. */
+enum { CREDITS_QR_PAUSE_FRAMES = 15 * FPS };
+
+/* How far the roll has moved by the start of the QR pause. */
+static float credits_qr_stop(void)
+{
+    float top = 0.0f;
+    for (unsigned i = 0u; i < sizeof credits_roll / sizeof credits_roll[0]; ++i) {
+        if (credits_roll[i].kind == CREDIT_QR) {
+            return SCREEN_H * 0.5f + top + credit_height(CREDIT_QR) * 0.5f;
+        }
+        top += credit_height(credits_roll[i].kind);
+    }
+    return SCREEN_H + top;
+}
+
 static uint32_t credits_roll_frames(void)
 {
-    return (uint32_t)((SCREEN_H + credits_height()) / CREDITS_SPEED * (float)FPS);
+    return (uint32_t)((SCREEN_H + credits_height()) / CREDITS_SPEED * (float)FPS) + CREDITS_QR_PAUSE_FRAMES;
+}
+
+/* How far the roll has moved at `frame`. */
+static float credits_scroll(uint32_t frame)
+{
+    const float per_frame = CREDITS_SPEED / (float)FPS, stop = credits_qr_stop();
+    const uint32_t pause_at = (uint32_t)(stop / per_frame);
+    if (frame >= credits_roll_frames()) frame = credits_roll_frames();
+    if (frame < pause_at) return (float)frame * per_frame;
+    if (frame < pause_at + CREDITS_QR_PAUSE_FRAMES) return (float)pause_at * per_frame;
+    return (float)(frame - CREDITS_QR_PAUSE_FRAMES) * per_frame;
 }
 
 uint32_t arcade_ui_credits_frames(void)
@@ -1535,7 +1637,7 @@ static void draw_credits(RecompCanvas *c, const ArcadeUiView *v)
 
     const unsigned count = sizeof credits_roll / sizeof credits_roll[0];
     /* The roll enters at the bottom and leaves the top by the hold. */
-    float y = SCREEN_H - CREDITS_SPEED / (float)FPS * (float)(v->frame < roll_frames ? v->frame : roll_frames);
+    float y = SCREEN_H - credits_scroll(v->frame);
     for (unsigned i = 0u; i < count; ++i) {
         const float h = credit_height(credits_roll[i].kind);
         if (y + h > -80.0f && y < SCREEN_H) {
