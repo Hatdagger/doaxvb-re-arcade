@@ -568,8 +568,12 @@ static void draw_match(RecompCanvas *c, const ArcadeUiView *v)
 
 static void draw_round_clear(RecompCanvas *c, const ArcadeUiView *v)
 {
+    /* A strip low on the screen, over the game's own results menu (its
+       buttons sit at y 376..426): the girls' comment and its subtitles
+       above stay in view. */
     const float in = ease(v->frame, 0u, 16u);
-    banner(c, 70.0f, 70.0f, 0xC0FF7FA6u, 0xD0E8457Au, in);
+    const float y = 368.0f, h = 68.0f;
+    banner(c, y, h, 0xF0FF7FA6u, 0xF8E8457Au, in); /* opaque enough to hide the menu */
     Line line;
     line_clear(&line);
     if (v->round + 1u >= ARCADE_ROUNDS) {
@@ -578,36 +582,31 @@ static void draw_round_clear(RecompCanvas *c, const ArcadeUiView *v)
         round_label(&line, v->round);
         put(&line, " CLEAR!");
     }
-    const float pop = 1.0f + 0.25f * (1.0f - ease(v->frame, 0u, 14u));
-    heading(c, SCREEN_W * 0.5f, 80.0f + (1.0f - pop) * 20.0f, 44.0f * pop, RECOMP_CANVAS_CENTER, with_alpha(WHITE, in),
-        line.text);
+    const float slide = (1.0f - ease(v->frame, 0u, 18u)) * 200.0f;
+    heading(c, 24.0f - slide, y + 8.0f, 30.0f, RECOMP_CANVAS_LEFT, with_alpha(WHITE, in), line.text);
 
     const bool award = v->new_suit != ARCADE_NO_SUIT;
+    if (award) {
+        const float sa = ease(v->frame, 90u, 20u);
+        recomp_canvas_sprite(c, RECOMP_CANVAS_SPRITE_SUIT, v->new_suit, 24.0f, y + 42.0f, 20.0f, 20.0f,
+            with_alpha(0xFF000000u | ((uint32_t)v->new_suit * 2654435761u >> 8), sa), NULL);
+        line_clear(&line);
+        put(put_plain(put(&line, "NEW SWIMSUIT No."), v->new_suit), " for ");
+        team_name(&line, v->girl, v->partner);
+        text(c, 50.0f, y + 45.0f, 14.0f, RECOMP_CANVAS_LEFT, with_alpha(GOLD, sa), line.text);
+    }
+
     const float pa = ease(v->frame, 20u, 20u);
-    const float px = 150.0f, py = 168.0f, pw = 340.0f, ph = award ? 210.0f : 112.0f;
-    panel(c, px, py, pw, ph, pa);
-    ink(c, px + 28.0f, py + 22.0f, 17.0f, RECOMP_CANVAS_LEFT, with_alpha(SEA, pa), "PRIZE");
+    const float right = SCREEN_W - 24.0f;
+    text(c, right - 150.0f, y + 12.0f, 13.0f, RECOMP_CANVAS_RIGHT, with_alpha(0xFFFFE3EEu, pa), "PRIZE");
     line_clear(&line);
     put_number(put(&line, "+"), count_up(v->prize, v->frame, 30u, 50u));
-    ink(c, px + pw - 28.0f, py + 18.0f, 24.0f, RECOMP_CANVAS_RIGHT, with_alpha(CORAL, pa), line.text);
-    recomp_canvas_fill(c, px + 24.0f, py + 54.0f, pw - 48.0f, 1.5f, 0.0f, with_alpha(0x6022B4E6u, pa), with_alpha(0x6022B4E6u, pa));
-    ink(c, px + 28.0f, py + 68.0f, 17.0f, RECOMP_CANVAS_LEFT, with_alpha(SEA, pa), "SCORE");
+    heading(c, right, y + 6.0f, 22.0f, RECOMP_CANVAS_RIGHT, with_alpha(GOLD, pa), line.text);
+    text(c, right - 150.0f, y + 42.0f, 13.0f, RECOMP_CANVAS_RIGHT, with_alpha(0xFFFFE3EEu, pa), "SCORE");
     line_clear(&line);
     const uint32_t before = v->score >= v->prize ? v->score - v->prize : 0u;
     put_number(&line, before + count_up(v->score - before, v->frame, 30u, 50u));
-    ink(c, px + pw - 28.0f, py + 64.0f, 24.0f, RECOMP_CANVAS_RIGHT, with_alpha(INK, pa), line.text);
-    if (award) {
-        const float sa = ease(v->frame, 90u, 20u);
-        const float sy = py + 112.0f;
-        recomp_canvas_fill(c, px + 20.0f, sy, pw - 40.0f, 82.0f, 10.0f, with_alpha(0xFFFFF4D6u, sa), with_alpha(0xFFFFE4A3u, sa));
-        recomp_canvas_sprite(c, RECOMP_CANVAS_SPRITE_SUIT, v->new_suit, px + 32.0f, sy + 9.0f, 64.0f, 64.0f,
-            with_alpha(0xFF000000u | ((uint32_t)v->new_suit * 2654435761u >> 8), sa), NULL);
-        heading(c, px + 108.0f, sy + 12.0f, 22.0f, RECOMP_CANVAS_LEFT, with_alpha(GOLD, sa), "NEW SWIMSUIT!");
-        line_clear(&line);
-        put(put_plain(put(&line, "No."), v->new_suit), "  for ");
-        team_name(&line, v->girl, v->partner);
-        ink(c, px + 110.0f, sy + 46.0f, 14.0f, RECOMP_CANVAS_LEFT, with_alpha(INK, sa), line.text);
-    }
+    heading(c, right, y + 36.0f, 22.0f, RECOMP_CANVAS_RIGHT, with_alpha(WHITE, pa), line.text);
 }
 
 static void draw_continue(RecompCanvas *c, const ArcadeUiView *v)

@@ -149,7 +149,7 @@ window after the game's frame, so the game never reads it back.
 | Unlock grid | island, dimmed | one girl a page, her suits in a scrolling grid, owned / total |
 | Pick girl, pick partner | airplane window (place 0), or a drawn backdrop (`cover`) | step badge, timer, row of eight cards, the girl's name large, a profile with four 0-10 ratings (Power, Serve, Reach, Speed) read from the match's per-girl table at `0x2BDAF8` (+0x12 strength class, +0x13 hard-serve chance, +0x0C reach, +0x04 court zone), and her strongest and weakest |
 | Round intro, match tag | court | ROUND n / FINAL ROUND, points to win, opponents, round pips; in play the run's score at the top centre and R n/8 in the window's top right corner, no backing |
-| Round clear | court | prize and score counting up, new swimsuit card |
+| Round clear | court, after the match | one strip low on the screen over the game's results menu (y 368..436): ROUND n CLEAR!, prize and score counting up, the new swimsuit; the girls' comment and subtitles above stay visible |
 | Continue | court, dimmed | countdown ring, INSERT COIN / PUSH START |
 | Hopping bonus | pool (place 16) | Nice Points, Clear Points (none after a fall), bonus, score |
 | Casino bet, payout | casino (place 8) | bet capped at the score; a loss costs nothing |
