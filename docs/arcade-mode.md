@@ -164,6 +164,29 @@ paints each frame's canvas over a sketch of the scene that would be behind
 it. Keyboard: arrows, Z X C V for A B X Y, Enter START, Shift SELECT, 5
 coin. The output is a build product: do not commit it.
 
+## Vacation place jumps
+
+`arcade_vacation.c` moves a vacation straight to an island place. The
+island's places are the states of a machine at `0x9D9D80` (current place,
+history, phase at `+0x20`: 1 running), with its table at `0x2A8148`; the
+vacation menus reuse the same block with table `0x2A78B0`. Seam: the
+adapter calls the game's enter-child-place function `0xF2C10(place)`
+through `recomp_dispatch`, one parent-to-child step per frame on which the
+machine is running and updating, never at night. Seen working: map to pool
+(5), pool to hopping (16). A place entered from the wrong parent keeps the
+old scene (map to hopping crashed; hopping to hotel drew over a broken
+island), and the hotel (10) entered from the map this way hangs on an
+empty talk box, so only the pool and hopping are reachable.
+`RECOMP_ARCADE_VACATION_GOTO=N` asks for one jump at start, for tests.
+
+## Game font
+
+`game_font.c` reads the menu font and panel pieces from the player's disc
+at run time: the UI pack is entry 106 of `datadvd.afs` (XPR0; font pages
+are swizzled A8, panel pieces P8) and the XBE's sprite table `0x3177A0` and
+Latin-1 character map `0x31E578` give each glyph's rectangle. Nothing
+draws with it yet.
+
 ## Open work
 
 - The ending movie: call `0xB4EA0` with eax = 8 and check that it returns
@@ -171,9 +194,10 @@ coin. The output is a build product: do not commit it.
 - Whether slots 2 and 3 accept human input, which co-op needs.
 - Whether the attitude byte at choice record `+9` changes how the CPU
   plays, and where the match reads it.
-- Map the game's menu font and window-frame textures, and the portrait and
-  swimsuit icon textures, and draw the overlay's sprite slots and text with
-  them.
+- Draw the overlay's text and panels with `game_font.c`; map the portrait
+  and swimsuit icon textures.
+- Place jumps to the hotel, the casino and a volleyball match (the beach
+  invitation sets the teams first).
 - The adapter draws the attract pages, round intro, match tag, round
   clear, continue, name entry and game over with `arcade_ui_draw()`; team
   select still shows the text overlay over the game's own character

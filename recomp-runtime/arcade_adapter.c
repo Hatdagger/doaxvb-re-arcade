@@ -18,6 +18,7 @@ bool recomp_arcade_enabled(void)
 #ifdef RECOMP_FULL_PROGRAM
 #include "arcade_model.h"
 #include "arcade_ui.h"
+#include "arcade_vacation.h"
 #include "overlay_canvas.h"
 #include "d3d_draw_adapter.h"
 #include "input_host_win32.h"
@@ -863,6 +864,7 @@ void recomp_arcade_frame(void)
 {
     uint8_t scene;
 
+    arcade_vacation_frame();
     if (!recomp_arcade_enabled() || !prepare()) {
         hide = HIDE_NONE;
         return;

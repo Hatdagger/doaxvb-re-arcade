@@ -803,6 +803,8 @@ if(RECOMP_PROGRAM_DIR)
         overlay_canvas.c
         arcade_ui.c
         arcade_adapter.c
+        arcade_vacation.c
+        game_font.c
         ui_log.c
         d3d_creation_model.c
         d3d_creation_adapter.c
@@ -1146,6 +1148,8 @@ add_executable(recomp_viewer_scene_test viewer_scene.c viewer_scene_test.c)
 add_executable(recomp_suit_switch_test suit_switch.c suit_switch_test.c)
 add_executable(recomp_unlock_swimsuits_test unlock_swimsuits_test.c)
 add_executable(recomp_arcade_model_test arcade_model.c arcade_model_test.c)
+add_executable(recomp_arcade_vacation_test arcade_vacation.c arcade_vacation_test.c)
+add_executable(recomp_game_font_test game_font.c game_font_test.c)
 add_executable(recomp_arcade_ui_test arcade_ui.c arcade_model.c overlay_canvas.c overlay_text.c arcade_ui_test.c)
 add_executable(recomp_ui_log_test ui_log_test.c)
 add_executable(recomp_animation_skeleton_test animation_skeleton_test.c)
@@ -1192,6 +1196,8 @@ add_test(NAME recomp-runtime-title-idle-cpu-exhibition COMMAND recomp_title_idle
 add_test(NAME recomp-runtime-unlock-swimsuits COMMAND recomp_unlock_swimsuits_test)
 add_test(NAME recomp-runtime-arcade-model COMMAND recomp_arcade_model_test)
 add_test(NAME recomp-runtime-arcade-ui COMMAND recomp_arcade_ui_test)
+add_test(NAME recomp-runtime-arcade-vacation COMMAND recomp_arcade_vacation_test)
+add_test(NAME recomp-runtime-game-font COMMAND recomp_game_font_test)
 add_test(NAME recomp-runtime-ui-log COMMAND recomp_ui_log_test)
 add_test(NAME recomp-runtime-title-idle-cut-hold COMMAND recomp_title_idle_test --cut-hold)
 add_test(NAME recomp-runtime-animation-skeleton COMMAND recomp_animation_skeleton_test)
