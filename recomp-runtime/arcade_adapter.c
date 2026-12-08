@@ -22,6 +22,7 @@ bool recomp_arcade_enabled(void)
 #include "overlay_canvas.h"
 #include "d3d_draw_adapter.h"
 #include "free_camera_adapter.h"
+#include "cri_service_adapter.h"
 #include "input_host_win32.h"
 #include "overlay_text.h"
 #include "runtime.h"
@@ -1033,12 +1034,25 @@ static uint8_t rating_scene = 0xFFu;
 static uint8_t live_lesson = ARCADE_UI_LESSONS - 1u;
 static uint32_t live_frames;
 enum { LIVE_LESSON_FRAMES = 10 * 60 };
-/* Scene 2 holds both the opening movie (entered from the boot logos'
-   scene 8, or from 0) and the CPU demo (entered from the title). */
-static uint8_t scene_before_demo = 0xFFu;
+/* Scene 2 holds both the opening movie and the CPU demo, which alternate
+   after the title. A movie is playing while the CRI decoder keeps turning
+   out frames (seen within the last half second). */
+static uint32_t movie_seen_frames, movie_last_count, movie_quiet;
+static void watch_movie(void)
+{
+    const uint32_t count = recomp_cri_movie_frames();
+
+    if (count != movie_last_count) {
+        movie_last_count = count;
+        movie_quiet = 0u;
+        ++movie_seen_frames;
+    } else if (++movie_quiet > 30u) {
+        movie_seen_frames = 0u;
+    }
+}
 static bool demo_is_movie(uint8_t scene)
 {
-    return scene == 2u && scene_before_demo != 4u;
+    return scene == 2u && movie_seen_frames > 0u;
 }
 
 static ArcadeUiScreen live_lesson_page(void)
@@ -1449,8 +1463,8 @@ void recomp_arcade_frame(void)
     finale_shot(scene == SCENE_MATCH &&
                 ((run.state == ARCADE_NAME_ENTRY && run.rounds != 0u && arcade_run_cleared(&run) >= run.rounds) ||
                  (run.state == ARCADE_ATTRACT && (finale_frames > 0u || finale_scores_frames > 0u))));
+    watch_movie();
     if (scene != rating_scene) {
-        if (scene == SCENE_ATTRACT) scene_before_demo = rating_scene;
         if (rating_scene != 0xFFu && run.state == ARCADE_ATTRACT &&
             ((scene == SCENE_ATTRACT && config.attract_demo && !demo_is_movie(scene)) || (scene == SCENE_TITLE && !config.attract_demo))) {
             rating_frames = 6u * FPS;

@@ -23,6 +23,8 @@ typedef struct RecompCriServiceHooks {
 RecompFunction recomp_cri_service_lookup_manual(uint32_t guest_address);
 uint32_t recomp_cri_service_adxf_get_stat_calls(void);
 uint32_t recomp_cri_service_file_worker_steps(void);
+/* Movie frames colour-converted since start: rises while a movie plays. */
+uint32_t recomp_cri_movie_frames(void);
 void recomp_cri_service_adapter_reset(void);
 void recomp_cri_service_adapter_set_hooks(
     const RecompCriServiceHooks *hooks);
