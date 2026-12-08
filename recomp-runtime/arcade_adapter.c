@@ -220,6 +220,7 @@ static bool raw_a[PORTS], raw_b[PORTS], last_a[PORTS], last_b[PORTS];
 /* What arcade mode presses itself on port 0, once every AUTO_PRESS_POLLS
    polls so each press is seen as a new one. */
 static uint16_t auto_buttons;
+static bool auto_b;
 static bool auto_a;
 static unsigned auto_polls;
 
@@ -255,11 +256,12 @@ bool recomp_arcade_sample(uint32_t port, RecompInputGamepad *gamepad)
         gamepad->buttons &= (uint16_t)~(BUTTON_START | BUTTON_BACK);
     }
     if (port == 0u) {
-        if (auto_buttons == 0u && !auto_a) {
+        if (auto_buttons == 0u && !auto_a && !auto_b) {
             auto_polls = 0;
         } else if (++auto_polls % AUTO_PRESS_POLLS == 0u) {
             gamepad->buttons |= auto_buttons;
             if (auto_a) gamepad->analog_buttons[ANALOG_A] = 0xFFu;
+            if (auto_b) gamepad->analog_buttons[ANALOG_B] = 0xFFu;
         }
     }
     return true;
@@ -1126,6 +1128,7 @@ void recomp_arcade_frame(void)
     read_edges();
     auto_buttons = 0u;
     auto_a = false;
+    auto_b = false;
     scene = mem8(SCENE);
     if (arcade_coin_sample(&coins, &config, recomp_input_host_key(RECOMP_INPUT_HOST_KEY_COIN) || coin_file(),
                            frames * (1000u / FPS))) {
@@ -1157,12 +1160,16 @@ void recomp_arcade_frame(void)
                 save_progress();
             }
         } else if (scene == SCENE_MENU) {
-            if (arcade_run_start(&run, &coins, &config)) {
-                begin_pick();
+            /* After GAME OVER the results quit to the main menu: back out to
+               the title, under the cover. Coins and credits are untouched;
+               a new run starts from the title with START. */
+            hide = HIDE_ALL;
+            if (game_select() && arcade_run_start(&run, &coins, &config)) {
+                begin_pick(); /* the old walk through the game's menus */
                 ++progress.total_runs;
                 save_progress();
-            } else {
-                hide = HIDE_ALL; /* in the menus without a credit: wait for a coin */
+            } else if (!game_select() && menu_frames >= MENU_SETTLE_FRAMES && menu_idle()) {
+                auto_b = true;
             }
         }
         break;
