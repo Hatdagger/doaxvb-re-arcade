@@ -138,7 +138,28 @@ typedef struct ArcadeWardrobe {
 
 typedef struct ArcadeSuitCatalog {
     uint8_t wear[ARCADE_SUIT_END];
+    uint32_t price[ARCADE_SUIT_END]; /* shop price (item record +8); 0 unknown */
 } ArcadeSuitCatalog;
+
+/* Shared suits at this price or more are the top tier. */
+enum { ARCADE_TOP_PRICE = 500000 };
+
+/* How a round's award is chosen by value. Shared suits go cheapest first
+   (random among equal prices) from `floor` up, then below it; top-tier
+   suits only when `top_now` (an Extended Stay's last round), or, with
+   `top_after_rest`, once every other shared suit is owned (no Extended
+   Stay offered). Exclusives come once a girl owns every other shared suit
+   she can get. */
+typedef struct ArcadeAwardRules {
+    uint32_t floor;
+    bool top_now;
+    bool top_after_rest;
+} ArcadeAwardRules;
+
+/* The rules for one award of a run: the floor by length (Weekend Trip 0,
+   Normal Vacation 50,000, Extended Stay 200,000) and the top tier as
+   above. `first` is false for a second suit in the same round. */
+ArcadeAwardRules arcade_award_rules(uint8_t rounds, uint8_t round, uint8_t runs_offered, bool first);
 
 /* What one cleared round awards: one shared suit for both girls, or each
    girl one of her own exclusive suits once shared ones have run out. */
@@ -154,6 +175,11 @@ typedef struct ArcadeAward {
    only she can wear. Returns false when there was nothing left to give. */
 bool arcade_award_round(ArcadeWardrobe *wardrobe, const ArcadeSuitCatalog *catalog, uint8_t girl,
                         uint8_t partner, uint32_t random, ArcadeAward *award);
+/* As arcade_award_round, by value under `rules` (arcade_award_round uses
+   floor 0, no top tier until the rest are owned). */
+bool arcade_award_round_by_value(ArcadeWardrobe *wardrobe, const ArcadeSuitCatalog *catalog, uint8_t girl,
+                                 uint8_t partner, uint32_t random, const ArcadeAwardRules *rules,
+                                 ArcadeAward *award);
 /* A cleared run gives each shared suit it awarded to every girl. */
 void arcade_share_suits(ArcadeWardrobe *wardrobe, const ArcadeSuitCatalog *catalog, const uint16_t *suits,
                         size_t count);

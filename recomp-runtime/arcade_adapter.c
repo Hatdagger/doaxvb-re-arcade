@@ -151,6 +151,7 @@ enum {
     ITEM_TABLE = 0x003003E8u,
     ITEM_SIZE = 28,
     ITEM_WEAR_MASK = 16,
+    ITEM_PRICE = 8, /* u32, the shop price; gift-only suits read 1 */
     ITEM_TYPE_SWIMSUIT = 2,
     /* Exhibition's ownership table and per-girl counts, as in
        unlock_swimsuits.c. */
@@ -379,6 +380,7 @@ static bool prepare(void)
         }
         memcpy(&mask, source + ITEM_WEAR_MASK, sizeof mask);
         catalog.wear[id] = (uint8_t)mask;
+        memcpy(&catalog.price[id], source + ITEM_PRICE, sizeof catalog.price[id]);
     }
     arcade_config_default(&config);
     {
