@@ -494,12 +494,15 @@ ArcadeVersusOutcome arcade_versus_rematch_answer(ArcadeVersus *versus, bool take
      body: owned[ARCADE_SUIT_END], u8 score count, then ARCADE_HIGH_SCORES
            entries of name[4], girl, partner, rounds, pad, u32 score,
            u32 coins, u32 runs, u32 clears,
+           (version 2) u16 credits, u8 coins towards the next credit, pad,
      u32 checksum of the body (FNV-1a). */
 enum {
-    FILE_VERSION = 1,
+    FILE_VERSION = 2,
     HEADER_SIZE = 12,
     ENTRY_SIZE = 12,
-    BODY_SIZE = ARCADE_SUIT_END + 1 + ARCADE_HIGH_SCORES * ENTRY_SIZE + 12,
+    BODY_SIZE_V1 = ARCADE_SUIT_END + 1 + ARCADE_HIGH_SCORES * ENTRY_SIZE + 12,
+    BODY_SIZE = BODY_SIZE_V1 + 4,
+    FILE_SIZE_V1 = HEADER_SIZE + BODY_SIZE_V1 + 4,
     FILE_SIZE = HEADER_SIZE + BODY_SIZE + 4
 };
 
@@ -558,6 +561,9 @@ void arcade_progress_write(const ArcadeProgress *progress, uint8_t *out)
     put32(at, progress->total_coins);
     put32(at + 4, progress->total_runs);
     put32(at + 8, progress->total_clears);
+    at[12] = (uint8_t)progress->credits;
+    at[13] = (uint8_t)(progress->credits >> 8);
+    at[14] = progress->coins;
     put32(body + BODY_SIZE, checksum(body, BODY_SIZE));
 }
 
@@ -567,8 +573,11 @@ bool arcade_progress_read(ArcadeProgress *progress, const uint8_t *in, size_t si
     const uint8_t *at = body;
 
     memset(progress, 0, sizeof *progress);
-    if (size != FILE_SIZE || memcmp(in, "DXAR", 4) != 0 || get32(in + 4) != FILE_VERSION ||
-        get32(in + 8) != BODY_SIZE || get32(body + BODY_SIZE) != checksum(body, BODY_SIZE) ||
+    if (size < HEADER_SIZE || memcmp(in, "DXAR", 4) != 0) return false;
+    const uint32_t version = get32(in + 4);
+    const size_t body_size = version == 1u ? BODY_SIZE_V1 : BODY_SIZE;
+    if ((version != 1u && version != FILE_VERSION) || size != HEADER_SIZE + body_size + 4u ||
+        get32(in + 8) != body_size || get32(body + body_size) != checksum(body, body_size) ||
         body[ARCADE_SUIT_END] > ARCADE_HIGH_SCORES) {
         return false;
     }
@@ -590,5 +599,9 @@ bool arcade_progress_read(ArcadeProgress *progress, const uint8_t *in, size_t si
     progress->total_coins = get32(at);
     progress->total_runs = get32(at + 4);
     progress->total_clears = get32(at + 8);
+    if (version >= 2u) {
+        progress->credits = (uint16_t)(at[12] | at[13] << 8);
+        progress->coins = at[14];
+    }
     return true;
 }

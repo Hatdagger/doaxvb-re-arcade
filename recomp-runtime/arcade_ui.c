@@ -782,10 +782,12 @@ static void draw_name_entry(RecompCanvas *c, const ArcadeUiView *v)
 static void draw_game_over(RecompCanvas *c, const ArcadeUiView *v)
 {
     const float in = ease(v->frame, 0u, 24u);
-    dim(c, 0.4f * in);
-    banner(c, 180.0f, 110.0f, 0xB0031A33u, 0xD0031A33u, in);
-    heading(c, SCREEN_W * 0.5f, 192.0f, 52.0f, RECOMP_CANVAS_CENTER, with_alpha(WHITE, in), "GAME OVER");
-    score_line(c, SCREEN_W * 0.5f, 252.0f, 18.0f, RECOMP_CANVAS_CENTER, "SCORE", v->score, with_alpha(GOLD, in));
+    /* Over the game's results score panel (y 292-366), which stays up
+       behind it; the rest of the court stays visible. */
+    dim(c, 0.25f * in);
+    banner(c, 284.0f, 90.0f, 0xF4031A33u, 0xFA031A33u, in);
+    heading(c, SCREEN_W * 0.5f, 290.0f, 46.0f, RECOMP_CANVAS_CENTER, with_alpha(WHITE, in), "GAME OVER");
+    score_line(c, SCREEN_W * 0.5f, 344.0f, 17.0f, RECOMP_CANVAS_CENTER, "SCORE", v->score, with_alpha(GOLD, in));
     credits(c, v);
 }
 

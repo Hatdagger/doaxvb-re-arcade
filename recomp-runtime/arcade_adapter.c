@@ -145,6 +145,7 @@ enum {
     RESULTS_QUIT = 3,
     MATCH_OVER = 0x004D6FC8u,
     RESULTS_SHOW_FRAMES = 300,
+    GAME_OVER_FRAMES = 15 * 60, /* post-match screens never wait longer than 15 s */
     RESULTS_HOLD = 600,
 
     ITEM_TABLE = 0x003003E8u,
@@ -209,7 +210,7 @@ static uint16_t last_award; /* the suit it awarded, ARCADE_NO_SUIT for none */
 
 /* ---- Input ---------------------------------------------------------------- */
 
-typedef enum Hide { HIDE_NONE, HIDE_START, HIDE_ALL } Hide;
+typedef enum Hide { HIDE_NONE, HIDE_START, HIDE_ALL, HIDE_ALL_BUT_START } Hide;
 
 static RecompInputSampleSource inner;
 static Hide hide;
@@ -219,6 +220,7 @@ static bool raw_a[PORTS], raw_b[PORTS], last_a[PORTS], last_b[PORTS];
 /* What arcade mode presses itself on port 0, once every AUTO_PRESS_POLLS
    polls so each press is seen as a new one. */
 static uint16_t auto_buttons;
+static bool auto_b;
 static bool auto_a;
 static unsigned auto_polls;
 
@@ -252,13 +254,20 @@ bool recomp_arcade_sample(uint32_t port, RecompInputGamepad *gamepad)
         *gamepad = idle;
     } else if (hide == HIDE_START) {
         gamepad->buttons &= (uint16_t)~(BUTTON_START | BUTTON_BACK);
+    } else if (hide == HIDE_ALL_BUT_START) {
+        const uint16_t start = gamepad->buttons & BUTTON_START;
+        const RecompInputGamepad idle = {0};
+
+        *gamepad = idle;
+        gamepad->buttons = start;
     }
     if (port == 0u) {
-        if (auto_buttons == 0u && !auto_a) {
+        if (auto_buttons == 0u && !auto_a && !auto_b) {
             auto_polls = 0;
         } else if (++auto_polls % AUTO_PRESS_POLLS == 0u) {
             gamepad->buttons |= auto_buttons;
             if (auto_a) gamepad->analog_buttons[ANALOG_A] = 0xFFu;
+            if (auto_b) gamepad->analog_buttons[ANALOG_B] = 0xFFu;
         }
     }
     return true;
@@ -308,6 +317,8 @@ static void load_progress(void)
     if (file != NULL) fclose(file);
     free(bytes);
     coins.total_coins = progress.total_coins;
+    coins.credits = progress.credits;
+    coins.coins = progress.coins;
 }
 
 static void save_progress(void)
@@ -319,6 +330,8 @@ static void save_progress(void)
 
     if (bytes == NULL) return;
     progress.total_coins = coins.total_coins;
+    progress.credits = coins.credits;
+    progress.coins = coins.coins;
     arcade_progress_write(&progress, bytes);
     snprintf(temporary, sizeof temporary, "%s.tmp", file_path());
     file = fopen(temporary, "wb");
@@ -331,6 +344,8 @@ static void save_progress(void)
                 fprintf(stderr, "[arcade] could not save %s\n", file_path());
             }
         }
+    } else {
+        fprintf(stderr, "[arcade] could not write %s\n", temporary);
     }
     free(bytes);
 }
@@ -895,11 +910,17 @@ enum {
     ATTRACT_TITLE_FRAMES = 8 * FPS,
     ATTRACT_SCORES_FRAMES = 8 * FPS,
     ATTRACT_UNLOCKS_FRAMES = 12 * FPS,
+    ATTRACT_SKIP_FRAMES = 15 * FPS,
     ROUND_INTRO_FRAMES = 3 * FPS,
 };
 
 static ArcadeUiScreen ui_screen;
-static uint32_t ui_frame, attract_frame;
+static uint32_t ui_frame, attract_frame, skip_frames;
+static bool attract_skip;
+/* START on the attract movie: the game's own skip lands on the CPU demo
+   (scene 2), so press START once more there to reach the island. */
+static uint32_t movie_skip_frames;
+enum { MOVIE_SKIP_FRAMES = 5 * FPS };
 static uint8_t unlock_girl;
 static RecompCanvas canvas;
 
@@ -907,6 +928,16 @@ static RecompCanvas canvas;
    grid in turn. */
 static ArcadeUiScreen attract_page(void)
 {
+    /* START on a score or unlock page: back to the plain island for 15 s,
+       then the pages go on. */
+    if (attract_skip) {
+        attract_skip = false;
+        skip_frames = ATTRACT_SKIP_FRAMES;
+    }
+    if (skip_frames > 0u) {
+        if (--skip_frames == 0u) attract_frame = ATTRACT_TITLE_FRAMES; /* on to the scores */
+        return ARCADE_UI_TITLE;
+    }
     const uint32_t cycle = ATTRACT_TITLE_FRAMES + ATTRACT_SCORES_FRAMES + ATTRACT_UNLOCKS_FRAMES;
     const uint32_t at = attract_frame++ % cycle;
 
@@ -1056,8 +1087,9 @@ static bool coin_file(void)
 static void name_entry(void)
 {
     if (arcade_high_score_rank(&progress.scores, run.score) < 0) {
-        /* Not a high score: show it for a while, then end the run. */
-        if (++results_frames >= RESULTS_SHOW_FRAMES) {
+        /* Not a high score: GAME OVER for 15 s (A or START sooner), then
+           end the run. */
+        if (++results_frames >= GAME_OVER_FRAMES || pressed_a || (pressed_buttons & BUTTON_START) != 0u) {
             run.name.done = true;
         }
     } else {
@@ -1124,13 +1156,23 @@ void recomp_arcade_frame(void)
     read_edges();
     auto_buttons = 0u;
     auto_a = false;
+    auto_b = false;
     scene = mem8(SCENE);
     if (arcade_coin_sample(&coins, &config, recomp_input_host_key(RECOMP_INPUT_HOST_KEY_COIN) || coin_file(),
                            frames * (1000u / FPS))) {
         save_progress();
     }
     merge_wardrobe();
+    if (coins.credits != progress.credits || coins.coins != progress.coins) {
+        save_progress(); /* a credit spent on a run or a continue: keep the rest */
+    }
     store_answer();
+    /* Once answered, the results' wait can stick (seen at 1200 from the
+       second results of a session on): keep it at 0 until they close, in
+       every state, so GAME OVER's quit is not left waiting either. */
+    if (answered && scene == SCENE_MATCH && (int32_t)*recomp_memory_u32(RESULTS_WAIT) > 0) {
+        *recomp_memory_u32(RESULTS_WAIT) = 0u;
+    }
     menu_frames = scene == SCENE_MENU ? menu_frames + 1u : 0u;
 
     switch (run.state) {
@@ -1139,7 +1181,24 @@ void recomp_arcade_frame(void)
            button. With one, START leaves the movie or demo for the title,
            and on the title it opens the picker over the turning island
            instead of the game's menus. */
-        hide = arcade_has_credit(&coins, &config) ? HIDE_NONE : HIDE_ALL;
+        /* Without a credit START still skips the movies and the CPU demo
+           to the island (the game's own skip); on the island it does
+           nothing but bring back the plain coin page (see attract_page). */
+        hide = arcade_has_credit(&coins, &config) ? HIDE_NONE
+             : scene == SCENE_ATTRACT_MOVIE || scene == SCENE_ATTRACT ? HIDE_ALL_BUT_START
+                                                                      : HIDE_ALL;
+        if (scene != SCENE_MATCH) answered = false; /* the last run's results are gone */
+        if (scene == SCENE_TITLE && !arcade_has_credit(&coins, &config) && (pressed_buttons & BUTTON_START) != 0u) {
+            attract_skip = true;
+        }
+        if (scene == SCENE_ATTRACT_MOVIE && (pressed_buttons & BUTTON_START) != 0u) {
+            movie_skip_frames = MOVIE_SKIP_FRAMES;
+        }
+        if (movie_skip_frames > 0u) {
+            --movie_skip_frames;
+            if (scene == SCENE_TITLE) movie_skip_frames = 0u;
+            else if (scene == SCENE_ATTRACT) auto_buttons = BUTTON_START;
+        }
         if (scene == SCENE_TITLE && hide == HIDE_NONE && !game_select()) {
             hide = HIDE_ALL;
             if ((pressed_buttons & BUTTON_START) != 0u && arcade_run_start(&run, &coins, &config)) {
@@ -1148,12 +1207,16 @@ void recomp_arcade_frame(void)
                 save_progress();
             }
         } else if (scene == SCENE_MENU) {
-            if (arcade_run_start(&run, &coins, &config)) {
-                begin_pick();
+            /* After GAME OVER the results quit to the main menu: back out to
+               the title, under the cover. Coins and credits are untouched;
+               a new run starts from the title with START. */
+            hide = HIDE_ALL;
+            if (game_select() && arcade_run_start(&run, &coins, &config)) {
+                begin_pick(); /* the old walk through the game's menus */
                 ++progress.total_runs;
                 save_progress();
-            } else {
-                hide = HIDE_ALL; /* in the menus without a credit: wait for a coin */
+            } else if (!game_select() && menu_frames >= MENU_SETTLE_FRAMES && menu_idle()) {
+                auto_b = true;
             }
         }
         break;
