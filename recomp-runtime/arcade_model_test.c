@@ -474,6 +474,17 @@ static int test_file(void)
     progress.credits = 513;
     progress.coins = 1;
     memcpy(progress.unlocked_by[7], "KAS", 3);
+    {
+        ArcadeConfig config;
+
+        arcade_config_default(&config);
+        config.coins_per_credit = 3;
+        config.free_play = true;
+        config.continue_seconds = 20;
+        arcade_config_set_rounds(&config, ARCADE_ROUNDS_SHORT);
+        arcade_config_set_offered(&config, ARCADE_RUN_SHORT);
+        arcade_settings_store(&progress.settings, &config);
+    }
     arcade_progress_write(&progress, bytes);
     CHECK(arcade_progress_read(&back, bytes, arcade_progress_size()));
     CHECK(back.credits == 513 && back.coins == 1);
@@ -482,12 +493,27 @@ static int test_file(void)
     CHECK(back.scores.count == 1 && strcmp(back.scores.entry[0].name, "KAS") == 0);
     CHECK(back.scores.entry[0].score == 123456 && back.scores.entry[0].partner == 6);
     CHECK(back.total_coins == 42 && back.total_runs == 17 && back.total_clears == 3);
+    {
+        ArcadeConfig config;
+
+        arcade_config_default(&config);
+        arcade_settings_apply(&back.settings, &config);
+        CHECK(config.coins_per_credit == 3 && config.free_play && config.continue_seconds == 20);
+        CHECK(config.rounds == ARCADE_ROUNDS_SHORT && config.runs_offered == ARCADE_RUN_SHORT);
+        CHECK(config.ladder[2].points_to_win == 7);
+        /* Nothing saved: the defaults stand. */
+        ArcadeSettings none = {0};
+        arcade_config_default(&config);
+        arcade_settings_apply(&none, &config);
+        CHECK(config.coins_per_credit == 1 && !config.free_play);
+        CHECK(config.rounds == ARCADE_ROUNDS_REGULAR && config.runs_offered == ARCADE_RUN_ALL);
+    }
 
     CHECK(!arcade_progress_read(&back, bytes, arcade_progress_size() - 1));
 
     /* A version 1 file (no credits) still reads, with no credits. */
     {
-        const size_t v1_body = arcade_progress_size() - 16u - 4u - ARCADE_SUIT_END * ARCADE_NAME_LENGTH;
+        const size_t v1_body = arcade_progress_size() - 16u - 4u - ARCADE_SUIT_END * ARCADE_NAME_LENGTH - 8u;
         uint8_t *old = malloc(arcade_progress_size());
         uint32_t hash = 2166136261u;
 
@@ -499,7 +525,7 @@ static int test_file(void)
         for (size_t i = 0; i < v1_body; ++i) hash = (hash ^ old[12 + i]) * 16777619u;
         for (unsigned b = 0; b < 4u; ++b) old[12 + v1_body + b] = (uint8_t)(hash >> (8u * b));
         CHECK(arcade_progress_read(&back, old, 12u + v1_body + 4u));
-        CHECK(back.total_clears == 3 && back.credits == 0 && back.coins == 0);
+        CHECK(back.total_clears == 3 && back.credits == 0 && back.coins == 0 && !back.settings.saved);
         free(old);
     }
     bytes[20] ^= 1u; /* a flipped bit fails the checksum */

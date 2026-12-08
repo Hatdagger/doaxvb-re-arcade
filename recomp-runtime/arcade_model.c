@@ -682,14 +682,18 @@ ArcadeVersusOutcome arcade_versus_rematch_answer(ArcadeVersus *versus, bool take
            u32 coins, u32 runs, u32 clears,
            (version 2) u16 credits, u8 coins towards the next credit, pad,
            (version 3) unlocked_by[ARCADE_SUIT_END][3] initials, 0 = none,
+           (version 4) operator settings: saved, coins per credit, free play,
+           continue seconds, suits per round, rounds, runs offered, pad,
      u32 checksum of the body (FNV-1a). */
 enum {
-    FILE_VERSION = 3,
+    FILE_VERSION = 4,
     HEADER_SIZE = 12,
     ENTRY_SIZE = 12,
     BODY_SIZE_V1 = ARCADE_SUIT_END + 1 + ARCADE_HIGH_SCORES * ENTRY_SIZE + 12,
     BODY_SIZE_V2 = BODY_SIZE_V1 + 4,
-    BODY_SIZE = BODY_SIZE_V2 + ARCADE_SUIT_END * ARCADE_NAME_LENGTH,
+    BODY_SIZE_V3 = BODY_SIZE_V2 + ARCADE_SUIT_END * ARCADE_NAME_LENGTH,
+    SETTINGS_AT = BODY_SIZE_V3,
+    BODY_SIZE = BODY_SIZE_V3 + 8,
     FILE_SIZE_V1 = HEADER_SIZE + BODY_SIZE_V1 + 4,
     FILE_SIZE = HEADER_SIZE + BODY_SIZE + 4
 };
@@ -754,6 +758,18 @@ void arcade_progress_write(const ArcadeProgress *progress, uint8_t *out)
     at[13] = (uint8_t)(progress->credits >> 8);
     at[14] = progress->coins;
     memcpy(at + 16, progress->unlocked_by, sizeof progress->unlocked_by);
+    {
+        const ArcadeSettings *set = &progress->settings;
+        uint8_t *field = body + SETTINGS_AT;
+
+        field[0] = set->saved ? 1u : 0u;
+        field[1] = set->coins_per_credit;
+        field[2] = set->free_play ? 1u : 0u;
+        field[3] = set->continue_seconds;
+        field[4] = set->suits_per_round;
+        field[5] = set->rounds;
+        field[6] = set->runs_offered;
+    }
     put32(body + BODY_SIZE, checksum(body, BODY_SIZE));
 }
 
@@ -765,7 +781,8 @@ bool arcade_progress_read(ArcadeProgress *progress, const uint8_t *in, size_t si
     memset(progress, 0, sizeof *progress);
     if (size < HEADER_SIZE || memcmp(in, "DXAR", 4) != 0) return false;
     const uint32_t version = get32(in + 4);
-    const size_t body_size = version == 1u ? BODY_SIZE_V1 : version == 2u ? BODY_SIZE_V2 : BODY_SIZE;
+    const size_t body_size = version == 1u ? BODY_SIZE_V1 : version == 2u ? BODY_SIZE_V2
+                           : version == 3u ? BODY_SIZE_V3 : BODY_SIZE;
     if (version < 1u || version > FILE_VERSION || size != HEADER_SIZE + body_size + 4u ||
         get32(in + 8) != body_size || get32(body + body_size) != checksum(body, body_size) ||
         body[ARCADE_SUIT_END] > ARCADE_HIGH_SCORES) {
@@ -795,5 +812,48 @@ bool arcade_progress_read(ArcadeProgress *progress, const uint8_t *in, size_t si
         progress->coins = at[14];
     }
     if (version >= 3u) memcpy(progress->unlocked_by, at + 16, sizeof progress->unlocked_by);
+    if (version >= 4u) {
+        ArcadeSettings *set = &progress->settings;
+        const uint8_t *field = body + SETTINGS_AT;
+
+        set->saved = field[0] != 0u;
+        set->coins_per_credit = field[1];
+        set->free_play = field[2] != 0u;
+        set->continue_seconds = field[3];
+        set->suits_per_round = field[4];
+        set->rounds = field[5];
+        set->runs_offered = field[6];
+    }
     return true;
+}
+
+void arcade_settings_store(ArcadeSettings *settings, const ArcadeConfig *config)
+{
+    settings->saved = true;
+    settings->coins_per_credit = config->coins_per_credit;
+    settings->free_play = config->free_play;
+    settings->continue_seconds = config->continue_seconds;
+    settings->suits_per_round = config->suits_per_round;
+    settings->rounds = config->rounds;
+    settings->runs_offered = config->runs_offered;
+}
+
+void arcade_settings_apply(const ArcadeSettings *settings, ArcadeConfig *config)
+{
+    if (!settings->saved) return;
+    if (settings->coins_per_credit >= 1u && settings->coins_per_credit <= 9u) {
+        config->coins_per_credit = settings->coins_per_credit;
+    }
+    config->free_play = settings->free_play;
+    if (settings->continue_seconds >= 5u && settings->continue_seconds <= 60u) {
+        config->continue_seconds = settings->continue_seconds;
+    }
+    if (settings->suits_per_round == 1u || settings->suits_per_round == 2u) {
+        config->suits_per_round = settings->suits_per_round;
+    }
+    if (settings->rounds == ARCADE_ROUNDS_SHORT || settings->rounds == ARCADE_ROUNDS_REGULAR ||
+        settings->rounds == ARCADE_ROUNDS) {
+        arcade_config_set_rounds(config, settings->rounds);
+    }
+    arcade_config_set_offered(config, (uint8_t)(settings->runs_offered & ARCADE_RUN_ALL));
 }

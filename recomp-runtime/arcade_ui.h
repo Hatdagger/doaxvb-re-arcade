@@ -83,6 +83,11 @@ typedef enum ArcadeUiOperatorRow {
     ARCADE_UI_OP_ROWS
 } ArcadeUiOperatorRow;
 
+/* Left (-1) or right (+1) on an operator row: steps that setting in
+   `config` (coins 1-9, continue 5-30 s, trips offered, ...). Rows that are
+   actions (resets, DONE) change nothing. */
+void arcade_ui_operator_change(ArcadeConfig *config, uint8_t row, int direction);
+
 typedef struct ArcadeUiView {
     ArcadeUiScreen screen;
     /* Frames since this screen appeared, at 60 a second; drives blinking,

@@ -383,11 +383,15 @@ static bool prepare(void)
         memcpy(&catalog.price[id], source + ITEM_PRICE, sizeof catalog.price[id]);
     }
     arcade_config_default(&config);
-    {
-        /* Free play until the operator menu stores it. */
+    arcade_run_reset(&run);
+    load_progress();
+    arcade_settings_apply(&progress.settings, &config);
+    if (!progress.settings.saved) {
+        /* Until the operator menu (F2) saves settings, these set them. */
+        /* Free play. */
         const char *free_play = getenv("RECOMP_ARCADE_FREE_PLAY");
         if (free_play != NULL && strcmp(free_play, "1") == 0) config.free_play = true;
-        /* Run length until the operator menu stores it: 3, 6 (default) or 8. */
+        /* Run length: 3, 6 (default) or 8. */
         const char *rounds = getenv("RECOMP_ARCADE_ROUNDS");
 
         if (rounds != NULL && rounds[0] != '\0') arcade_config_set_rounds(&config, (uint8_t)atoi(rounds));
@@ -404,8 +408,6 @@ static bool prepare(void)
             arcade_config_set_offered(&config, mask);
         }
     }
-    arcade_run_reset(&run);
-    load_progress();
     random_state = (uint32_t)time(NULL) | 1u;
     ready = true;
     return true;
@@ -984,6 +986,10 @@ enum {
 };
 
 static ArcadeUiScreen ui_screen;
+/* The operator menu: F2 (the service switch) while nothing is played. */
+static bool operator_open;
+static uint8_t operator_row;
+static bool service_pressed, service_held; /* F2 went down this frame; is down */
 static uint32_t ui_frame, attract_frame, skip_frames;
 static bool attract_skip;
 /* START on the attract movie: the game's own skip lands on the CPU demo
@@ -1032,6 +1038,7 @@ static ArcadeUiScreen attract_page(void)
 
 static ArcadeUiScreen pick_screen(uint8_t scene)
 {
+    if (operator_open) return ARCADE_UI_OPERATOR;
     switch (run.state) {
     case ARCADE_ATTRACT:
         /* The score and unlock pages only over the island fly-around; the
@@ -1137,6 +1144,10 @@ static void show(uint8_t scene)
         view.prize = last_prize;
         view.new_suit = last_award;
     }
+    if (screen == ARCADE_UI_OPERATOR) {
+        view.cursor = operator_row;
+        view.cover = true;
+    }
     if (screen == ARCADE_UI_CONTINUE) {
         view.seconds_left = (uint8_t)((run.continue_frames_left + FPS - 1u) / FPS);
         view.seconds_total = config.continue_seconds;
@@ -1234,6 +1245,37 @@ static void walk_menus(void)
     }
 }
 
+/* The operator menu: up/down pick a row, left/right change it, A or START
+   on a reset row does it, on DONE saves the settings and closes. F2 again
+   closes it too (and saves). The game sees no buttons meanwhile. */
+static void operator_menu(void)
+{
+    const bool service = service_pressed;
+    const bool confirm = pressed_a || (pressed_buttons & BUTTON_START) != 0u;
+
+    hide = HIDE_ALL;
+    if (pressed_buttons & BUTTON_UP) operator_row = (uint8_t)((operator_row + ARCADE_UI_OP_ROWS - 1u) % ARCADE_UI_OP_ROWS);
+    if (pressed_buttons & BUTTON_DOWN) operator_row = (uint8_t)((operator_row + 1u) % ARCADE_UI_OP_ROWS);
+    if (pressed_buttons & BUTTON_LEFT) arcade_ui_operator_change(&config, operator_row, -1);
+    if (pressed_buttons & BUTTON_RIGHT) arcade_ui_operator_change(&config, operator_row, 1);
+    if (confirm && operator_row == ARCADE_UI_OP_RESET_SCORES) {
+        memset(&progress.scores, 0, sizeof progress.scores);
+        fprintf(stderr, "[arcade] operator: high scores cleared\n");
+    }
+    if (confirm && operator_row == ARCADE_UI_OP_RESET_UNLOCKS) {
+        memset(&progress.wardrobe, 0, sizeof progress.wardrobe);
+        memset(progress.unlocked_by, 0, sizeof progress.unlocked_by);
+        fprintf(stderr, "[arcade] operator: unlocks cleared\n");
+    }
+    if (service || pressed_b || (confirm && operator_row == ARCADE_UI_OP_DONE)) {
+        arcade_settings_store(&progress.settings, &config);
+        save_progress();
+        operator_open = false;
+        attract_frame = 0u;
+        fprintf(stderr, "[arcade] operator settings saved\n");
+    }
+}
+
 void recomp_arcade_frame(void)
 {
     uint8_t scene;
@@ -1268,6 +1310,24 @@ void recomp_arcade_frame(void)
         *recomp_memory_u32(RESULTS_WAIT) = 0u;
     }
     menu_frames = scene == SCENE_MENU ? menu_frames + 1u : 0u;
+    {
+        const bool down = recomp_input_host_key(RECOMP_INPUT_HOST_KEY_SERVICE);
+
+        service_pressed = down && !service_held;
+        service_held = down;
+    }
+    if (operator_open) {
+        operator_menu();
+        show(scene);
+        return;
+    }
+    if (run.state == ARCADE_ATTRACT && service_pressed) {
+        operator_open = true;
+        operator_row = 0u;
+        hide = HIDE_ALL;
+        show(scene);
+        return;
+    }
 
     switch (run.state) {
     case ARCADE_ATTRACT:

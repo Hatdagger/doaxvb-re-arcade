@@ -328,42 +328,6 @@ static void attract_next(void)
     view.highlight = -1;
 }
 
-static void operator_change(int direction)
-{
-    switch (view.cursor) {
-    case ARCADE_UI_OP_COINS_PER_CREDIT: {
-        int value = config.coins_per_credit + direction;
-        config.coins_per_credit = (uint8_t)(value < 1 ? 1 : (value > 9 ? 9 : value));
-        break;
-    }
-    case ARCADE_UI_OP_FREE_PLAY: config.free_play = !config.free_play; break;
-    case ARCADE_UI_OP_CONTINUE_SECONDS: {
-        int value = config.continue_seconds + direction * 5;
-        config.continue_seconds = (uint8_t)(value < 5 ? 5 : (value > 30 ? 30 : value));
-        break;
-    }
-    case ARCADE_UI_OP_SUITS_PER_ROUND: config.suits_per_round = config.suits_per_round == 1u ? 2u : 1u; break;
-    case ARCADE_UI_OP_RUNS_OFFERED: {
-        /* All three, two of them, or none (the fixed trip only). */
-        static const uint8_t sets[5] = {ARCADE_RUN_ALL, ARCADE_RUN_SHORT | ARCADE_RUN_REGULAR,
-            ARCADE_RUN_REGULAR | ARCADE_RUN_EXTENDED, ARCADE_RUN_SHORT | ARCADE_RUN_EXTENDED, 0u};
-        unsigned at = 0u;
-        while (at < 5u && sets[at] != (config.runs_offered & ARCADE_RUN_ALL)) ++at;
-        at = (at % 5u + (direction > 0 ? 1u : 4u)) % 5u;
-        arcade_config_set_offered(&config, sets[at]);
-        break;
-    }
-    case ARCADE_UI_OP_RUN_LENGTH: {
-        static const uint8_t lengths[3] = {3u, 6u, 8u};
-        unsigned at = config.rounds <= 3u ? 0u : config.rounds <= 6u ? 1u : 2u;
-        at = (at + (direction > 0 ? 1u : 2u)) % 3u;
-        arcade_config_set_rounds(&config, lengths[at]);
-        break;
-    }
-    default: break;
-    }
-}
-
 /* The shortest length the operator offers: the trip pick starts there. */
 static uint8_t shortest_offered(void)
 {
@@ -523,8 +487,8 @@ static void step(void)
     case ARCADE_UI_OPERATOR:
         if (press(PAD_UP)) view.cursor = (uint8_t)((view.cursor + ARCADE_UI_OP_ROWS - 1u) % ARCADE_UI_OP_ROWS);
         if (press(PAD_DOWN)) view.cursor = (uint8_t)((view.cursor + 1u) % ARCADE_UI_OP_ROWS);
-        if (press(PAD_LEFT)) operator_change(-1);
-        if (press(PAD_RIGHT)) operator_change(1);
+        if (press(PAD_LEFT)) arcade_ui_operator_change(&config, view.cursor, -1);
+        if (press(PAD_RIGHT)) arcade_ui_operator_change(&config, view.cursor, 1);
         if (press(PAD_START) || press(PAD_A)) {
             if (view.cursor == ARCADE_UI_OP_RESET_SCORES) progress.scores.count = 0u;
             if (view.cursor == ARCADE_UI_OP_RESET_UNLOCKS) memset(&progress.wardrobe, 0, sizeof progress.wardrobe);
