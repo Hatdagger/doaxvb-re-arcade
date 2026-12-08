@@ -47,6 +47,17 @@ typedef enum ArcadeUiScreen {
     ARCADE_UI_SCREEN_COUNT
 } ArcadeUiScreen;
 
+/* The girl profile's ratings on the pick screens, top to bottom. */
+typedef enum ArcadeUiStat {
+    ARCADE_UI_SERVE = 0,
+    ARCADE_UI_SPIKE,
+    ARCADE_UI_BLOCK,
+    ARCADE_UI_RECEIVE,
+    ARCADE_UI_SPEED,
+    ARCADE_UI_JUMP,
+    ARCADE_UI_STATS
+} ArcadeUiStat;
+
 typedef enum ArcadeUiCasino {
     ARCADE_UI_BLACKJACK = 0,
     ARCADE_UI_ROULETTE = 1,
@@ -89,6 +100,11 @@ typedef struct ArcadeUiView {
     /* Covers the game's screen behind with the overlay's own backdrop,
        for screens shown over a game menu that is not meant to be seen. */
     bool cover;
+
+    /* The profile of the girl under the pick cursor: 0..10 a rating, and
+       "?" bars while the game's own figures are not read yet. */
+    uint8_t rating[ARCADE_UI_STATS];
+    bool ratings_known;
 
     /* Pickers and countdowns */
     uint8_t cursor;           /* girl under the cursor, or operator row */
@@ -135,6 +151,12 @@ uint8_t arcade_ui_pick_move(uint8_t cursor, int step, uint8_t taken);
 /* The bet after one push up (+1) or down (-1): steps of a tenth of `max`
    rounded to 1,000, at least 1,000, kept within 0..max. */
 uint32_t arcade_ui_bet_step(uint32_t bet, int direction, uint32_t max);
+
+/* A rating's name, for painters and logs. */
+const char *arcade_ui_stat_name(unsigned stat);
+
+/* The best and worst rated stats (the first one on a tie). */
+void arcade_ui_profile_extremes(const uint8_t rating[ARCADE_UI_STATS], unsigned *best, unsigned *worst);
 
 /* Girl names in inventory order, for painters and logs. */
 const char *arcade_ui_girl_name(uint8_t girl);

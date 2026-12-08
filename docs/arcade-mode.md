@@ -145,7 +145,7 @@ window after the game's frame, so the game never reads it back.
 | Title | island fly-around (scene 4) | only INSERT COIN (PUSH START with a credit) blinking at the bottom centre, no backing |
 | High scores | island, dimmed | full panel: rank, name, player & partner, rounds, score |
 | Unlock grid | island, dimmed | one girl a page, her suits in a scrolling grid, owned / total |
-| Pick girl, pick partner | airplane window (place 0) | step badge, timer, row of eight cards, the girl's name large |
+| Pick girl, pick partner | airplane window (place 0), or a drawn backdrop (`cover`) | step badge, timer, row of eight cards, the girl's name large, a profile with six 0-10 ratings (Serve, Spike, Block, Receive, Speed, Jump) and her strongest and weakest; "?" bars until the game's figures are read |
 | Round intro, match tag | court | ROUND n / FINAL ROUND, points to win, opponents, round pips; in play the run's score at the top centre and R n/8 in the window's top right corner, no backing |
 | Round clear | court | prize and score counting up, new swimsuit card |
 | Continue | court, dimmed | countdown ring, INSERT COIN / PUSH START |

@@ -396,6 +396,61 @@ static void countdown_ring(RecompCanvas *c, float cx, float cy, float r, uint8_t
         hurry ? CORAL : INK, NONE, line.text);
 }
 
+const char *arcade_ui_stat_name(unsigned stat)
+{
+    static const char *const names[ARCADE_UI_STATS] = {"Serve", "Spike", "Block", "Receive", "Speed", "Jump"};
+    return stat < ARCADE_UI_STATS ? names[stat] : "";
+}
+
+void arcade_ui_profile_extremes(const uint8_t rating[ARCADE_UI_STATS], unsigned *best, unsigned *worst)
+{
+    unsigned hi = 0u, lo = 0u;
+    for (unsigned i = 1u; i < ARCADE_UI_STATS; ++i) {
+        if (rating[i] > rating[hi]) hi = i;
+        if (rating[i] < rating[lo]) lo = i;
+    }
+    *best = hi;
+    *worst = lo;
+}
+
+/* The girl under the cursor: six rating bars, then her best and worst. */
+static void draw_profile(RecompCanvas *c, const ArcadeUiView *v)
+{
+    const float in = ease(v->frame, 10u, 24u);
+    const float x = 436.0f + (1.0f - in) * 220.0f, y = 92.0f, w = 188.0f, h = 206.0f;
+    panel(c, x, y, w, h, 1.0f);
+    ink(c, x + 16.0f, y + 12.0f, 12.0f, RECOMP_CANVAS_LEFT, SEA, "PROFILE");
+    ink(c, x + w - 16.0f, y + 10.0f, 15.0f, RECOMP_CANVAS_RIGHT, INK, arcade_ui_girl_name(v->cursor));
+    const float bar_x = x + 78.0f, seg_w = 8.8f, seg_gap = 1.6f;
+    for (unsigned s = 0u; s < ARCADE_UI_STATS; ++s) {
+        const float ry = y + 36.0f + (float)s * 21.0f;
+        ink(c, x + 16.0f, ry, 13.0f, RECOMP_CANVAS_LEFT, INK, arcade_ui_stat_name(s));
+        const uint8_t r = v->rating[s] > 10u ? 10u : v->rating[s];
+        /* Bars fill in as the profile slides in. */
+        const unsigned lit = v->ratings_known ? (unsigned)((float)r * ease(v->frame, 20u + s * 4u, 20u) + 0.5f) : 0u;
+        for (unsigned k = 0u; k < 10u; ++k) {
+            const uint32_t on = k < 4u ? AQUA : (k < 7u ? 0xFF3CC88Cu : (k < 9u ? GOLD : CORAL));
+            recomp_canvas_fill(c, bar_x + (float)k * (seg_w + seg_gap), ry + 2.0f, seg_w, 11.0f, 2.0f,
+                k < lit ? on : 0x33001830u, k < lit ? on : 0x33001830u);
+        }
+        if (!v->ratings_known) ink(c, bar_x + 52.0f, ry, 13.0f, RECOMP_CANVAS_CENTER, GREY, "?");
+    }
+    recomp_canvas_fill(c, x + 14.0f, y + 164.0f, w - 28.0f, 1.5f, 0.0f, 0x6022B4E6u, 0x6022B4E6u);
+    if (v->ratings_known) {
+        unsigned best, worst;
+        arcade_ui_profile_extremes(v->rating, &best, &worst);
+        Line line;
+        line_clear(&line);
+        put(put(&line, "Strong: "), arcade_ui_stat_name(best));
+        ink(c, x + 16.0f, y + 170.0f, 12.0f, RECOMP_CANVAS_LEFT, 0xFF1E7F4Fu, line.text);
+        line_clear(&line);
+        put(put(&line, "Weak: "), arcade_ui_stat_name(worst));
+        ink(c, x + 16.0f, y + 186.0f, 12.0f, RECOMP_CANVAS_LEFT, CORAL, line.text);
+    } else {
+        ink(c, x + 16.0f, y + 176.0f, 12.0f, RECOMP_CANVAS_LEFT, GREY, "Ratings to come");
+    }
+}
+
 static void draw_pick(RecompCanvas *c, const ArcadeUiView *v, bool partner)
 {
     /* The airplane window stays in view: a step badge top left, a timer
@@ -415,6 +470,8 @@ static void draw_pick(RecompCanvas *c, const ArcadeUiView *v, bool partner)
     ink(c, 68.0f - (1.0f - in) * 200.0f, 38.0f, 20.0f, RECOMP_CANVAS_LEFT, INK,
         partner ? "CHOOSE YOUR PARTNER" : "CHOOSE YOUR GIRL");
     if (v->seconds_total != 0u) countdown_ring(c, SCREEN_W - 50.0f, 46.0f, 28.0f, v->seconds_left, v->seconds_total, v->frame);
+
+    if (v->cursor < ARCADE_GIRLS) draw_profile(c, v);
 
     /* The girl under the cursor, large, above the row. */
     if (v->cursor < ARCADE_GIRLS) {

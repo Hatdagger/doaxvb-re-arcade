@@ -142,9 +142,19 @@ EXPORT void preview_init(void)
     go(ARCADE_UI_TITLE, 0u);
 }
 
+/* Invented ratings, so the profile has something to show; the game's own
+   figures replace them in the runtime. */
+static const uint8_t invented_ratings[ARCADE_GIRLS][ARCADE_UI_STATS] = {
+    {7, 9, 8, 4, 5, 7}, {6, 7, 4, 7, 9, 8}, {8, 6, 5, 8, 6, 5}, {6, 6, 5, 9, 7, 6},
+    {5, 8, 6, 6, 9, 9}, {7, 8, 7, 5, 6, 6}, {9, 7, 8, 5, 5, 7}, {6, 9, 6, 4, 8, 7}};
+
 /* Fills the parts of the view that mirror the model. */
 static void sync_view(void)
 {
+    if (view.cursor < ARCADE_GIRLS) {
+        memcpy(view.rating, invented_ratings[view.cursor], sizeof view.rating);
+        view.ratings_known = true;
+    }
     view.credits = coins.credits;
     view.coins = coins.coins;
     view.coins_per_credit = config.coins_per_credit;
