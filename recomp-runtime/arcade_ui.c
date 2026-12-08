@@ -452,27 +452,105 @@ static void draw_profile(RecompCanvas *c, const ArcadeUiView *v)
     }
 }
 
-/* The run's length, after the team when the operator offers a choice:
-   three cards over the turning island, the ones not offered greyed out.
-   A placeholder layout; the overlay thread owns its look. */
+/* True when the operator lets the player pick the run's length. */
+static bool run_choice(const ArcadeUiView *v)
+{
+    const uint8_t m = v->runs_offered & ARCADE_RUN_ALL;
+    return (m & (m - 1u)) != 0u;
+}
+
+/* The step badge the picks share, top left. */
+static void step_badge(RecompCanvas *c, const ArcadeUiView *v, unsigned step, uint32_t color, const char *title)
+{
+    const float slide = (1.0f - ease(v->frame, 0u, 24u)) * 200.0f;
+    char number[2] = {(char)('0' + step), '\0'};
+    char steps[16] = "STEP 1 OF 2";
+    steps[5] = number[0];
+    steps[10] = run_choice(v) ? '3' : '2';
+    recomp_canvas_fill(c, 16.0f - slide, 18.0f, 290.0f, 50.0f, 25.0f, 0xE0FFFFFFu, 0xE0CFF1FBu);
+    recomp_canvas_arc(c, 41.0f - slide, 43.0f, 19.0f, 0.0f, 1.0f, color);
+    heading(c, 41.0f - slide, 30.0f, 24.0f, RECOMP_CANVAS_CENTER, WHITE, number);
+    ink(c, 68.0f - slide, 24.0f, 12.0f, RECOMP_CANVAS_LEFT, SEA, steps);
+    ink(c, 68.0f - slide, 38.0f, 20.0f, RECOMP_CANVAS_LEFT, INK, title);
+}
+
+/* The run length, the last pick, over a beach scene: three tall columns,
+   the team along the bottom. Lengths the operator does not offer are
+   left out. */
 static void draw_pick_run(RecompCanvas *c, const ArcadeUiView *v)
 {
     static const uint8_t lengths[3] = {ARCADE_ROUNDS_SHORT, ARCADE_ROUNDS_REGULAR, ARCADE_ROUNDS};
     static const char *const names[3] = {"WEEKEND TRIP", "NORMAL VACATION", "EXTENDED STAY"};
+    static const char *const minutes[3] = {"ABOUT 10 MIN", "ABOUT 20 MIN", "ABOUT 30 MIN"};
     const float in = ease(v->frame, 0u, 24u);
-    heading(c, SCREEN_W * 0.5f, 84.0f, 30.0f, RECOMP_CANVAS_CENTER, with_alpha(WHITE, in), "CHOOSE YOUR RUN");
+    step_badge(c, v, 3u, GOLD, "CHOOSE YOUR TRIP");
     if (v->seconds_total != 0u) countdown_ring(c, SCREEN_W - 50.0f, 46.0f, 28.0f, v->seconds_left, v->seconds_total, v->frame);
+
+    unsigned offered[3], count = 0u;
     for (unsigned i = 0u; i < 3u; ++i) {
-        const bool offered = (v->runs_offered & arcade_run_bit(lengths[i])) != 0u;
-        const bool here = v->cursor == lengths[i];
-        const float x = 70.0f + 175.0f * (float)i, y = 180.0f + (here ? -8.0f * in : 0.0f);
-        panel(c, x, y, 150.0f, 130.0f, in * (offered ? 1.0f : 0.45f));
-        if (here) recomp_canvas_fill(c, x + 8.0f, y + 8.0f, 134.0f, 6.0f, 3.0f, CORAL, CORAL);
-        ink(c, x + 75.0f, y + 26.0f, 20.0f, RECOMP_CANVAS_CENTER, with_alpha(here ? CORAL : INK, in), names[i]);
+        if ((v->runs_offered & arcade_run_bit(lengths[i])) != 0u || v->cursor == lengths[i]) offered[count++] = i;
+    }
+    if (count == 0u) return;
+
+    const float col_w = 176.0f, col_h = 262.0f, gap = 20.0f;
+    const float row_x = (SCREEN_W - ((float)count * col_w + (float)(count - 1u) * gap)) * 0.5f;
+    for (unsigned k = 0u; k < count; ++k) {
+        const unsigned i = offered[k];
+        const uint8_t rounds = lengths[i];
+        const float a = ease(v->frame, 6u + k * 4u, 16u);
+        const bool here = v->cursor == rounds;
+        const float lift = here ? 6.0f + 3.0f * pulse(v->frame, 50u) : 0.0f;
+        const float cx = row_x + (float)k * (col_w + gap), cy = 96.0f - lift + (1.0f - a) * 60.0f;
+        const float mid = cx + col_w * 0.5f;
+        recomp_canvas_fill(c, cx + 3.0f, cy + 5.0f, col_w, col_h, 14.0f, with_alpha(SHADE, a), with_alpha(SHADE, a));
+        recomp_canvas_fill(c, cx, cy, col_w, col_h, 14.0f, with_alpha(here ? 0xF8FFFFFFu : 0xD8F4FBFFu, a),
+            with_alpha(here ? 0xF8FFDCE8u : 0xD8C8EAF6u, a));
+        /* A coloured head band carries the trip's name. */
+        const uint32_t band = here ? CORAL : SEA;
+        recomp_canvas_fill(c, cx, cy, col_w, 42.0f, 14.0f, with_alpha(band, a), with_alpha(band, a));
+        recomp_canvas_fill(c, cx, cy + 28.0f, col_w, 14.0f, 0.0f, with_alpha(band, a), with_alpha(band, a));
+        heading(c, mid, cy + 11.0f, 17.0f, RECOMP_CANVAS_CENTER, with_alpha(WHITE, a), names[i]);
+
         Line line;
         line_clear(&line);
-        put(put_plain(&line, lengths[i]), " ROUNDS");
-        ink(c, x + 75.0f, y + 62.0f, 16.0f, RECOMP_CANVAS_CENTER, with_alpha(offered ? INK : GREY, in), line.text);
+        put_plain(&line, rounds);
+        heading(c, mid, cy + 54.0f, 64.0f, RECOMP_CANVAS_CENTER, with_alpha(here ? CORAL : AQUA, a), line.text);
+        ink(c, mid, cy + 128.0f, 16.0f, RECOMP_CANVAS_CENTER, with_alpha(INK, a), "ROUNDS");
+        ink(c, mid, cy + 152.0f, 13.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFF3A5A7Au, a), minutes[i]);
+
+        /* One pip a round; a bonus stage after a round rings its pip. */
+        const float pip = 16.0f, px = mid - pip * (float)(rounds - 1u) * 0.5f;
+        bool hopping = false, casino = false;
+        for (uint8_t r = 1u; r <= rounds; ++r) {
+            const float x = px + pip * (float)(r - 1u), y = cy + 192.0f;
+            const ArcadeBonus bonus = arcade_bonus_after_round(rounds, r);
+            recomp_canvas_arc(c, x, y, 4.5f, 0.0f, 1.0f, with_alpha(r == rounds ? CORAL : AQUA, a));
+            if (bonus != ARCADE_BONUS_NONE) {
+                recomp_canvas_arc(c, x, y, 8.0f, 1.5f, 1.0f, with_alpha(GOLD, a));
+                hopping = hopping || bonus == ARCADE_BONUS_HOPPING;
+                casino = casino || bonus == ARCADE_BONUS_CASINO;
+            }
+        }
+        if (hopping) ink(c, mid, cy + 210.0f, 12.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFFB07800u, a), "+ HOPPING BONUS");
+        if (casino) ink(c, mid, cy + 228.0f, 12.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFFB07800u, a), "+ CASINO BONUS");
+        if (here) {
+            recomp_canvas_frame(c, cx - 2.0f, cy - 2.0f, col_w + 4.0f, col_h + 4.0f, 16.0f, 3.0f, CORAL);
+            recomp_canvas_arrow(c, mid - 8.0f, cy + col_h + 10.0f + 3.0f * pulse(v->frame, 50u), 16.0f, 10.0f,
+                RECOMP_CANVAS_UP, CORAL);
+        }
+    }
+
+    /* The team going on the trip. */
+    if (v->girl < ARCADE_GIRLS && v->partner < ARCADE_GIRLS) {
+        const float y = 402.0f + (1.0f - in) * 40.0f;
+        recomp_canvas_fill(c, SCREEN_W * 0.5f - 150.0f, y, 300.0f, 52.0f, 26.0f, with_alpha(0xE0FFFFFFu, in),
+            with_alpha(0xE0CFF1FBu, in));
+        portrait(c, v->girl, SCREEN_W * 0.5f - 142.0f, y + 6.0f, 40.0f);
+        portrait(c, v->partner, SCREEN_W * 0.5f + 102.0f, y + 6.0f, 40.0f);
+        Line line;
+        line_clear(&line);
+        team_name(&line, v->girl, v->partner);
+        ink(c, SCREEN_W * 0.5f, y + 16.0f, 17.0f, RECOMP_CANVAS_CENTER, with_alpha(INK, in), line.text);
     }
 }
 
@@ -488,12 +566,7 @@ static void draw_pick(RecompCanvas *c, const ArcadeUiView *v, bool partner)
         RecompCanvasItem *sea = recomp_canvas_fill(c, 0.0f, 300.0f, SCREEN_W, 180.0f, 0.0f, 0xFF7FD6EEu, 0xFF0B5F8Fu);
         if (sea != NULL) sea->flags |= RECOMP_CANVAS_FULL_WIDTH;
     }
-    recomp_canvas_fill(c, 16.0f - (1.0f - in) * 200.0f, 18.0f, 290.0f, 50.0f, 25.0f, 0xE0FFFFFFu, 0xE0CFF1FBu);
-    recomp_canvas_arc(c, 41.0f - (1.0f - in) * 200.0f, 43.0f, 19.0f, 0.0f, 1.0f, partner ? CORAL : AQUA);
-    heading(c, 41.0f - (1.0f - in) * 200.0f, 30.0f, 24.0f, RECOMP_CANVAS_CENTER, WHITE, partner ? "2" : "1");
-    ink(c, 68.0f - (1.0f - in) * 200.0f, 24.0f, 12.0f, RECOMP_CANVAS_LEFT, SEA, partner ? "STEP 2 OF 2" : "STEP 1 OF 2");
-    ink(c, 68.0f - (1.0f - in) * 200.0f, 38.0f, 20.0f, RECOMP_CANVAS_LEFT, INK,
-        partner ? "CHOOSE YOUR PARTNER" : "CHOOSE YOUR GIRL");
+    step_badge(c, v, partner ? 2u : 1u, partner ? CORAL : AQUA, partner ? "CHOOSE YOUR PARTNER" : "CHOOSE YOUR GIRL");
     if (v->seconds_total != 0u) countdown_ring(c, SCREEN_W - 50.0f, 46.0f, 28.0f, v->seconds_left, v->seconds_total, v->frame);
 
     if (v->cursor < ARCADE_GIRLS) draw_profile(c, v);

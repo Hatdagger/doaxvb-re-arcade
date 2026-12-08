@@ -111,7 +111,7 @@ static void seed_scores(void)
         {"TNA", 0, 3, 6, 960000},  {"AYA", 4, 1, 5, 720000},  {"LEI", 3, 0, 4, 515000},
         {"HIT", 5, 2, 3, 330000}};
     for (unsigned i = 0u; i < sizeof seed / sizeof seed[0]; ++i) {
-        ArcadeHighScore entry = {{0}, seed[i].girl, seed[i].partner, seed[i].rounds, seed[i].score};
+        ArcadeHighScore entry = {{0}, seed[i].girl, seed[i].partner, seed[i].rounds, seed[i].score, 8u};
         for (unsigned k = 0u; k < 4u; ++k) entry.name[k] = seed[i].name[k];
         arcade_high_score_insert(&progress.scores, &entry);
     }
@@ -153,6 +153,8 @@ static const uint8_t invented_ratings[ARCADE_GIRLS][ARCADE_UI_STATS] = {
 /* Fills the parts of the view that mirror the model. */
 static void sync_view(void)
 {
+    view.rounds = run.rounds != 0u ? run.rounds : config.rounds;
+    view.runs_offered = config.runs_offered;
     if (view.cursor < ARCADE_GIRLS) {
         memcpy(view.rating, invented_ratings[view.cursor], sizeof view.rating);
         view.ratings_known = true;
@@ -206,7 +208,7 @@ static void start_round(void)
 static void end_run(void)
 {
     view.rank = arcade_high_score_rank(&progress.scores, run.score);
-    view.cleared = arcade_run_cleared(&run) >= ARCADE_ROUNDS;
+    view.cleared = arcade_run_cleared(&run) >= (config.rounds != 0u ? config.rounds : ARCADE_ROUNDS);
     if (view.rank >= 0) {
         arcade_name_begin(&run.name);
         go(ARCADE_UI_NAME_ENTRY, NAME_SECONDS);
@@ -240,7 +242,7 @@ static void match_over(bool won)
 
 static uint8_t run_length(void)
 {
-    return config.rounds != 0u ? config.rounds : ARCADE_ROUNDS;
+    return run.rounds != 0u ? run.rounds : config.rounds != 0u ? config.rounds : ARCADE_ROUNDS;
 }
 
 /* The round after which a run of this length has `bonus`. */
@@ -339,6 +341,26 @@ static void operator_change(int direction)
     }
 }
 
+/* The shortest length the operator offers: the trip pick starts there. */
+static uint8_t shortest_offered(void)
+{
+    static const uint8_t lengths[3] = {ARCADE_ROUNDS_SHORT, ARCADE_ROUNDS_REGULAR, ARCADE_ROUNDS};
+    for (unsigned i = 0u; i < 3u; ++i) {
+        if ((config.runs_offered & arcade_run_bit(lengths[i])) != 0u) return lengths[i];
+    }
+    return config.rounds != 0u ? config.rounds : ARCADE_ROUNDS_REGULAR;
+}
+
+/* The team is picked: the trip's length when the operator offers a
+   choice, then black while the game leaves the title for the court. */
+static void begin_run(void)
+{
+    arcade_run_choose_length(&run, &config, view.cursor);
+    arcade_run_team(&run, run.girl, run.partner);
+    go(ARCADE_UI_TRANSITION, 1u);
+    view.seconds_total = 0u;
+}
+
 static void step(void)
 {
     switch (view.screen) {
@@ -370,6 +392,17 @@ static void step(void)
             attract_next();
         }
         break;
+    case ARCADE_UI_PICK_RUN:
+        if (press(PAD_LEFT)) view.cursor = arcade_run_length_move(&config, view.cursor, -1);
+        if (press(PAD_RIGHT)) view.cursor = arcade_run_length_move(&config, view.cursor, 1);
+        if (press(PAD_B)) {
+            view.cursor = run.partner;
+            view.partner = ARCADE_NO_GIRL;
+            go(ARCADE_UI_PICK_PARTNER, PICK_SECONDS);
+        } else if (press(PAD_A) || press(PAD_START) || clock_out()) {
+            begin_run();
+        }
+        break;
     case ARCADE_UI_PICK_GIRL:
     case ARCADE_UI_PICK_PARTNER: {
         const bool partner = view.screen == ARCADE_UI_PICK_PARTNER;
@@ -382,10 +415,16 @@ static void step(void)
                 view.cursor = arcade_ui_pick_move(view.cursor, 1, run.girl);
                 go(ARCADE_UI_PICK_PARTNER, PICK_SECONDS);
             } else {
-                arcade_run_team(&run, run.girl, view.cursor);
-                /* Black while the game leaves the title for the court. */
-                go(ARCADE_UI_TRANSITION, 1u);
-                view.seconds_total = 0u;
+                run.partner = view.cursor;
+                if (arcade_config_offers_choice(&config)) {
+                    view.girl = run.girl;
+                    view.partner = run.partner;
+                    view.cursor = shortest_offered();
+                    go(ARCADE_UI_PICK_RUN, PICK_SECONDS);
+                } else {
+                    view.cursor = config.rounds;
+                    begin_run();
+                }
             }
         }
         break;
@@ -492,6 +531,14 @@ EXPORT void preview_jump(uint32_t screen)
     if (run.round == 0u) run.round = 4u;
     forced_result = false;
     switch (screen) {
+    case ARCADE_UI_PICK_RUN:
+        arcade_run_reset(&run);
+        run.state = ARCADE_SELECT;
+        run.girl = view.girl = 1u;
+        run.partner = view.partner = 5u;
+        view.cursor = shortest_offered();
+        go(ARCADE_UI_PICK_RUN, PICK_SECONDS);
+        break;
     case ARCADE_UI_PICK_GIRL: view.cursor = 1u; go(ARCADE_UI_PICK_GIRL, PICK_SECONDS); break;
     case ARCADE_UI_PICK_PARTNER: view.cursor = 5u; go(ARCADE_UI_PICK_PARTNER, PICK_SECONDS); break;
     case ARCADE_UI_ROUND_INTRO: case ARCADE_UI_MATCH: start_round(); break;
@@ -502,7 +549,7 @@ EXPORT void preview_jump(uint32_t screen)
     case ARCADE_UI_NAME_ENTRY:
         run.state = ARCADE_NAME_ENTRY;
         run.score = progress.scores.count != 0u ? progress.scores.entry[0].score + 95000u : 615000u;
-        run.round = ARCADE_ROUNDS;
+        run.round = config.rounds != 0u ? config.rounds : ARCADE_ROUNDS;
         end_run();
         view.cleared = true;
         break;
@@ -532,6 +579,7 @@ EXPORT uint32_t preview_scene(void)
     case ARCADE_UI_LESSON_SERVE: case ARCADE_UI_LESSON_PASS: case ARCADE_UI_LESSON_SPIKE: case ARCADE_UI_LESSON_RULES:
         return SCENE_ISLAND;
     case ARCADE_UI_PICK_GIRL: case ARCADE_UI_PICK_PARTNER: return SCENE_ISLAND;
+    case ARCADE_UI_PICK_RUN: return SCENE_BEACH;
     case ARCADE_UI_TRANSITION: return SCENE_ISLAND;
     case ARCADE_UI_ROUND_INTRO: case ARCADE_UI_MATCH: case ARCADE_UI_ROUND_CLEAR: case ARCADE_UI_CONTINUE: return SCENE_COURT;
     case ARCADE_UI_BONUS_HOPPING: return SCENE_POOL;
