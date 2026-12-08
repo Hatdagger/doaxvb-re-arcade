@@ -173,7 +173,7 @@ window after the game's frame, so the game never reads it back.
 | --- | --- | --- |
 | Title | island fly-around (scene 4) | only INSERT COIN (PUSH START with a credit) blinking at the bottom centre, no backing |
 | High scores | island, dimmed | full panel: rank, name, player & partner, rounds, score |
-| Unlock grid | island, dimmed | one girl a page, her suits in a scrolling grid, owned / total |
+| Unlock grid | island, dimmed | one girl a page: only the suits she owns, in item order, each signed with the initials of whoever unlocked it first, then "N MORE TO UNLOCK"; owned / total |
 | How to Play | island, dimmed | one lesson every other island visit, taking turns with the unlock grid (serving, receive & toss, spike & block, rules & scoring): a moving side view of the court and the steps with HIT / PASS / stick badges |
 | Credits | a still shot facing the shore | a full clear: the team, the cast, who made what, then a light card with the trip's accomplishments (rounds, swimsuits won, continues) and the final score; about a minute (`arcade_ui_credits_frames`), then name entry over the same shot while the ending song (bgm.afs 6) plays on |
 | Pick girl, pick partner | airplane window (place 0), or a drawn backdrop (`cover`) | step badge, timer, row of eight cards, the girl's name large, a profile with four 0-10 ratings (Power, Serve, Reach, Speed) read from the match's per-girl table at `0x2BDAF8` (+0x12 strength class, +0x13 hard-serve chance, +0x0C reach, +0x04 court zone), and her strongest and weakest |

@@ -286,6 +286,34 @@ int main(void)
     check(shows("FINAL SCORE") && shows("1,234,000") && shows("SWIMSUITS WON") && shows("NONE!") && !shows("STARRING"),
         "the roll ends on the run's accomplishments");
 
+    /* The unlock grid lists only what is owned, signed, then what is left. */
+    {
+        static ArcadeWardrobe wr;
+        static ArcadeSuitCatalog cat;
+        static char by[ARCADE_SUIT_END][ARCADE_NAME_LENGTH];
+        for (uint16_t id = 1u; id <= 20u; ++id) cat.wear[id] = 0xFFu;
+        wr.owned[3] = wr.owned[7] = 0xFFu;
+        by[3][0] = 'K'; by[3][1] = 'A'; by[3][2] = 'S';
+        const ArcadeWardrobe *was_w = view.wardrobe;
+        const ArcadeSuitCatalog *was_c = view.catalog;
+        view.wardrobe = &wr;
+        view.catalog = &cat;
+        view.unlocked_by = (const char (*)[ARCADE_NAME_LENGTH])by;
+        view.unlock_girl = 1u;
+        view.screen = ARCADE_UI_UNLOCKS;
+        view.frame = 60u;
+        arcade_ui_draw(&view, &canvas);
+        check(shows("KAS") && shows("---") && shows("18 MORE TO UNLOCK") && shows("2 / 20"),
+            "the unlock grid: owned suits signed, then how many are left");
+        view.wardrobe = was_w;
+        view.catalog = was_c;
+        view.unlocked_by = NULL;
+    }
+    view.screen = ARCADE_UI_NAME_ENTRY;
+    view.rank = -1;
+    arcade_ui_draw(&view, &canvas);
+    check(shows("SIGN YOUR UNLOCKS"), "a run that did not rank signs its unlocks");
+
     /* What the game side publishes is what the presenter takes. */
     static RecompCanvas taken;
     recomp_overlay_canvas_publish(&canvas);

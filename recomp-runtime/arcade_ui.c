@@ -313,19 +313,16 @@ static void draw_unlocks(RecompCanvas *c, const ArcadeUiView *v)
     const uint8_t girl = v->unlock_girl < ARCADE_GIRLS ? v->unlock_girl : 0u;
     const float x = 40.0f, y = 70.0f, w = 560.0f, h = 350.0f;
 
-    /* The suits she can wear, in item order. */
-    /* The suits she owns first, then the ones still locked, each in item order. */
+    /* Only the suits she owns, in item order (the game's own), and a
+       count of the ones still to win at the end. */
     uint16_t suits[ARCADE_SUIT_END];
     unsigned total = 0u, owned = 0u;
-    for (int pass = 0; pass < 2; ++pass) {
-        for (uint16_t id = 1u; id < ARCADE_SUIT_END; ++id) {
-            if (v->catalog == NULL || (v->catalog->wear[id] & (1u << girl)) == 0u) continue;
-            const bool has = v->wardrobe != NULL && (v->wardrobe->owned[id] & (1u << girl)) != 0u;
-            if (has != (pass == 0)) continue;
-            suits[total++] = id;
-            if (has) ++owned;
-        }
+    for (uint16_t id = 1u; id < ARCADE_SUIT_END; ++id) {
+        if (v->catalog == NULL || (v->catalog->wear[id] & (1u << girl)) == 0u) continue;
+        ++total;
+        if (v->wardrobe != NULL && (v->wardrobe->owned[id] & (1u << girl)) != 0u) suits[owned++] = id;
     }
+    const unsigned missing = total - owned;
 
     portrait(c, girl, x + 8.0f, 14.0f, 48.0f);
     Line line;
@@ -343,8 +340,12 @@ static void draw_unlocks(RecompCanvas *c, const ArcadeUiView *v)
     const unsigned columns = 8u;
     const float tile_w = 60.0f, tile_h = 62.0f, gap = 6.0f;
     const float grid_x = x + (w - ((float)columns * tile_w + (float)(columns - 1u) * gap)) * 0.5f;
-    const unsigned rows = (total + columns - 1u) / columns;
-    const float content = (float)rows * (tile_h + gap) - gap, view = h - 24.0f;
+    /* A strip under the last row tells how many are left, when any are. */
+    const unsigned tiles = owned;
+    const unsigned rows = (tiles + columns - 1u) / columns;
+    const float more_h = missing != 0u ? 40.0f : 0.0f;
+    const float content = (float)rows * (tile_h + gap) - gap + (rows != 0u && more_h > 0.0f ? gap : 0.0f) + more_h;
+    const float view = h - 24.0f;
     float scroll = 0.0f;
     if (content > view) {
         float speed = (content - view) / 540.0f;
@@ -353,28 +354,36 @@ static void draw_unlocks(RecompCanvas *c, const ArcadeUiView *v)
         scroll = t < content - view ? t : content - view;
     }
     recomp_canvas_clip(c, x + 4.0f, y + 12.0f, w - 8.0f, view);
-    for (unsigned i = 0u; i < total; ++i) {
+    for (unsigned i = 0u; i < tiles; ++i) {
         const float tx = grid_x + (float)(i % columns) * (tile_w + gap);
         const float ty = y + 12.0f + (float)(i / columns) * (tile_h + gap) - scroll;
         if (ty + tile_h < y || ty > y + h) continue;
         const uint16_t id = suits[i];
-        const bool has = v->wardrobe != NULL && (v->wardrobe->owned[id] & (1u << girl)) != 0u;
-        recomp_canvas_fill(c, tx, ty, tile_w, tile_h, 9.0f, with_alpha(has ? 0xFFFFFFFFu : 0x80C3D3E0u, in),
-            with_alpha(has ? 0xFFE3F6FCu : 0x80A9BCCBu, in));
-        if (has) {
-            recomp_canvas_sprite(c, RECOMP_CANVAS_SPRITE_SUIT, id, tx + 11.0f, ty + 4.0f, 38.0f, 38.0f,
-                with_alpha(0xFF000000u | ((uint32_t)id * 2654435761u >> 8), in), NULL);
-        } else {
-            recomp_canvas_sprite(c, RECOMP_CANVAS_SPRITE_LOCKED, id, tx + 11.0f, ty + 4.0f, 38.0f, 38.0f,
-                with_alpha(0xFF8899AAu, in), "?");
+        recomp_canvas_fill(c, tx, ty, tile_w, tile_h, 9.0f, with_alpha(0xFFFFFFFFu, in), with_alpha(0xFFE3F6FCu, in));
+        recomp_canvas_sprite(c, RECOMP_CANVAS_SPRITE_SUIT, id, tx + 11.0f, ty + 4.0f, 38.0f, 38.0f,
+            with_alpha(0xFF000000u | ((uint32_t)id * 2654435761u >> 8), in), NULL);
+        /* Who unlocked it first: their name entry initials. */
+        const char *by = v->unlocked_by != NULL ? v->unlocked_by[id] : NULL;
+        const bool signed_by = by != NULL && by[0] != '\0';
+        char initials[ARCADE_NAME_LENGTH + 1] = {0};
+        for (unsigned k = 0u; signed_by && k < ARCADE_NAME_LENGTH; ++k) initials[k] = by[k];
+        ink(c, tx + tile_w * 0.5f, ty + 44.0f, 13.0f, RECOMP_CANVAS_CENTER, with_alpha(signed_by ? INK : GREY, in),
+            signed_by ? initials : "---");
+    }
+    if (missing != 0u) {
+        const float my = y + 12.0f + (float)rows * (tile_h + gap) - scroll;
+        const float mw = (float)columns * tile_w + (float)(columns - 1u) * gap;
+        if (my < y + h) {
+            recomp_canvas_fill(c, grid_x, my, mw, more_h, 9.0f, with_alpha(0x80C3D3E0u, in), with_alpha(0x80A9BCCBu, in));
+            line_clear(&line);
+            put(put_plain(&line, missing), " MORE TO UNLOCK");
+            ink(c, grid_x + mw * 0.5f, my + 10.0f, 18.0f, RECOMP_CANVAS_CENTER, with_alpha(INK, in), line.text);
         }
-        line_clear(&line);
-        put_plain(put(&line, "No."), id);
-        ink(c, tx + tile_w * 0.5f, ty + 45.0f, 11.0f, RECOMP_CANVAS_CENTER, with_alpha(has ? INK : 0xFF6A7C8Cu, in),
-            line.text);
     }
     recomp_canvas_clip_end(c);
-    if (total == 0u) ink(c, SCREEN_W * 0.5f, y + h * 0.5f - 10.0f, 18.0f, RECOMP_CANVAS_CENTER, GREY, "NO SWIMSUITS");
+    if (owned == 0u && missing == 0u) {
+        ink(c, SCREEN_W * 0.5f, y + h * 0.5f - 10.0f, 18.0f, RECOMP_CANVAS_CENTER, GREY, "NO SWIMSUITS");
+    }
     coin_prompt(c, v, SCREEN_H - 44.0f, 20.0f);
     credits(c, v);
 }
@@ -850,9 +859,11 @@ static void draw_name_entry(RecompCanvas *c, const ArcadeUiView *v)
     const float x = 70.0f, y = 300.0f, w = 500.0f, h = 140.0f;
     /* As light as the finale's recap card, so the shore shows through. */
     recomp_canvas_panel(c, x, y, w, h, 16.0f, with_alpha(0xC8FFFFFFu, a), with_alpha(0xB8D5F1FAu, a));
+    /* A run that did not rank still signs the suits it unlocked first. */
     line_clear(&line);
-    put_plain(put(&line, "RANK "), (uint32_t)(v->rank + 1));
-    heading(c, x + 24.0f, y + 14.0f, 28.0f, RECOMP_CANVAS_LEFT, with_alpha(CORAL, a), line.text);
+    if (v->rank >= 0) put_plain(put(&line, "RANK "), (uint32_t)(v->rank + 1));
+    else put(&line, "SIGN YOUR UNLOCKS");
+    heading(c, x + 24.0f, y + 14.0f, v->rank >= 0 ? 28.0f : 20.0f, RECOMP_CANVAS_LEFT, with_alpha(CORAL, a), line.text);
     ink(c, x + 24.0f, y + 56.0f, 13.0f, RECOMP_CANVAS_LEFT, with_alpha(SEA, a), "SCORE");
     line_clear(&line);
     put_number(&line, v->score);
