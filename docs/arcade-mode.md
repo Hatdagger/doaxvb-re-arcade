@@ -394,9 +394,13 @@ unlocks are signed and the run finished; then the credits roll on their own
 for `arcade_ui_credits_frames()` (the recap card first, then the roll with
 its QR pause), and the high score page follows with the new rank lit. START
 or A skips the rest. The adapter keeps a copy of the run for the recap card,
-since finishing resets it. Until the shore shot is wired, the finale covers
-the match's results, which stay up behind it (the title's attract movie
-would play its sound); the results are quit when the finale ends.
+since finishing resets it. The match's results stay up behind the finale
+(the title's attract movie would play its sound) and are quit when it ends.
+From name entry on, the camera holds the last court's sunset shore shot
+(stage 5 or 7 pose, see Finale shore shot) with every girl but the player's
+hidden and the game's HUD gone. The match is not frozen, since the pads are
+only read while it runs, so the sea moves (the player's girl may too). If
+the game has left the match the finale falls back to a cover.
 
 ## Credits finale: what is on the disc
 
