@@ -128,7 +128,13 @@ static void seed_catalog(void)
         for (unsigned k = 0u; k < 6u; ++k) catalog.wear[281u + g * 6u + k] = (uint8_t)(1u << g);
     }
     for (unsigned id = 1u; id < ARCADE_SUIT_END; ++id) {
-        if (catalog.wear[id] != 0u && next_random() % 8u == 0u) progress.wardrobe.owned[id] = catalog.wear[id];
+        if (catalog.wear[id] != 0u && next_random() % 8u == 0u) {
+            /* Pretend earlier players signed what they unlocked. */
+            static const char *const who[] = {"KAS", "ZAC", "HLN", "TNA", "AYA", "LEI", "HIT"};
+            const char *by = who[next_random() % (sizeof who / sizeof who[0])];
+            progress.wardrobe.owned[id] = catalog.wear[id];
+            for (unsigned k = 0u; k < ARCADE_NAME_LENGTH; ++k) progress.unlocked_by[id][k] = by[k];
+        }
     }
 }
 
@@ -173,6 +179,7 @@ static void sync_view(void)
     view.partner = run.partner;
     view.scores = &progress.scores;
     view.wardrobe = &progress.wardrobe;
+    view.unlocked_by = (const char (*)[ARCADE_NAME_LENGTH])progress.unlocked_by;
     view.catalog = &catalog;
     view.config = &config;
     view.total_coins = progress.total_coins;
@@ -213,7 +220,8 @@ static void end_run(void)
 {
     view.rank = arcade_high_score_rank(&progress.scores, run.score);
     view.cleared = arcade_run_cleared(&run) >= (config.rounds != 0u ? config.rounds : ARCADE_ROUNDS);
-    if (view.rank >= 0) {
+    /* Name entry when the run ranks, or to sign a suit it unlocked first. */
+    if (arcade_run_wants_name(&run, &progress.scores)) {
         arcade_name_begin(&run.name);
         go(ARCADE_UI_NAME_ENTRY, NAME_SECONDS);
     } else {
@@ -498,6 +506,7 @@ static void step(void)
         if (press(PAD_B)) arcade_name_input(&run.name, ARCADE_NAME_BACK);
         if (clock_out()) run.name.done = true;
         if (run.name.done) {
+            arcade_run_sign_unlocks(&run, progress.unlocked_by);
             const int rank = arcade_run_finish(&run, &progress.scores);
             attract_page = 1u;
             go(ARCADE_UI_HIGH_SCORES, 0u);
