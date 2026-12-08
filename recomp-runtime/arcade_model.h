@@ -199,6 +199,12 @@ void arcade_run_team(ArcadeRun *run, uint8_t girl, uint8_t partner);
 /* The setup of the round about to be played. */
 const ArcadeRoundSetup *arcade_run_round(const ArcadeRun *run, const ArcadeConfig *config);
 
+/* The run's opponents, one pair a round, drawn once the team is picked:
+   never the player or partner, never the same pair twice, never a girl
+   from the previous round's pair, and no girl more than three times. Same
+   seed, same schedule. Returns false only if the girls are not distinct. */
+bool arcade_opponent_schedule(uint8_t girl, uint8_t partner, uint32_t seed, uint8_t out[ARCADE_ROUNDS][2]);
+
 typedef struct ArcadeMatchResult {
     bool won;
     uint32_t prize; /* the match's prize money; the run's score */

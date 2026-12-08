@@ -313,9 +313,44 @@ static int test_file(void)
     return 0;
 }
 
+static int test_schedule(void)
+{
+    uint8_t s[ARCADE_ROUNDS][2];
+
+    CHECK(!arcade_opponent_schedule(1, 1, 7u, s));
+    for (uint32_t seed = 1u; seed < 2000u; ++seed) {
+        unsigned uses[ARCADE_GIRLS] = {0};
+
+        CHECK(arcade_opponent_schedule(1, 5, seed, s));
+        for (unsigned r = 0; r < ARCADE_ROUNDS; ++r) {
+            CHECK(s[r][0] != s[r][1]);
+            CHECK(s[r][0] != 1 && s[r][0] != 5 && s[r][1] != 1 && s[r][1] != 5);
+            CHECK(s[r][0] < ARCADE_GIRLS && s[r][1] < ARCADE_GIRLS);
+            ++uses[s[r][0]];
+            ++uses[s[r][1]];
+            if (r > 0u) {
+                CHECK(s[r][0] != s[r - 1u][0] && s[r][0] != s[r - 1u][1]);
+                CHECK(s[r][1] != s[r - 1u][0] && s[r][1] != s[r - 1u][1]);
+            }
+            for (unsigned q = 0; q < r; ++q) {
+                const bool same = (s[q][0] == s[r][0] && s[q][1] == s[r][1]) ||
+                                  (s[q][0] == s[r][1] && s[q][1] == s[r][0]);
+                CHECK(!same);
+            }
+        }
+        for (unsigned g = 0; g < ARCADE_GIRLS; ++g) CHECK(uses[g] <= 3u);
+    }
+    {
+        uint8_t again[ARCADE_ROUNDS][2];
+        CHECK(arcade_opponent_schedule(0, 7, 42u, s) && arcade_opponent_schedule(0, 7, 42u, again));
+        CHECK(memcmp(s, again, sizeof s) == 0);
+    }
+    return 0;
+}
+
 int main(void)
 {
-    if (test_coins() || test_ladder() || test_awards() || test_high_scores() || test_name_entry() ||
+    if (test_schedule() || test_coins() || test_ladder() || test_awards() || test_high_scores() || test_name_entry() ||
         test_run() || test_versus() || test_file()) {
         return 1;
     }
