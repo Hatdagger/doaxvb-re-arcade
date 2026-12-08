@@ -120,6 +120,9 @@ def run(runner, image, root, receipt_path=None):
             env.setdefault(name, value)
     env.setdefault("RECOMP_AUDIO_GAIN", "1")  # the launcher's Volume choice overrides this
     env.setdefault("RECOMP_PERF_COUNTER", "1")
+    # The runner starts in the disc folder, where "private/arcade.dat" has no
+    # folder to go in: keep arcade progress in this checkout's private folder.
+    env.setdefault("RECOMP_ARCADE_FILE", str(root / "private" / "arcade.dat"))
     print(f"Starting runner. Log: {log_path}", flush=True)
     with log_path.open("x", encoding="utf-8") as log:
         log.write(f"Build receipt: {receipt_path or 'legacy runner; no build receipt selected'}\n"

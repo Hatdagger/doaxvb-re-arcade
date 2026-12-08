@@ -340,6 +340,8 @@ static void save_progress(void)
                 fprintf(stderr, "[arcade] could not save %s\n", file_path());
             }
         }
+    } else {
+        fprintf(stderr, "[arcade] could not write %s\n", temporary);
     }
     free(bytes);
 }
@@ -911,6 +913,10 @@ enum {
 static ArcadeUiScreen ui_screen;
 static uint32_t ui_frame, attract_frame, skip_frames;
 static bool attract_skip;
+/* START on the attract movie: the game's own skip lands on the CPU demo
+   (scene 2), so press START once more there to reach the island. */
+static uint32_t movie_skip_frames;
+enum { MOVIE_SKIP_FRAMES = 5 * FPS };
 static uint8_t unlock_girl;
 static RecompCanvas canvas;
 
@@ -1177,6 +1183,14 @@ void recomp_arcade_frame(void)
         if (scene != SCENE_MATCH) answered = false; /* the last run's results are gone */
         if (scene == SCENE_TITLE && !arcade_has_credit(&coins, &config) && (pressed_buttons & BUTTON_START) != 0u) {
             attract_skip = true;
+        }
+        if (scene == SCENE_ATTRACT_MOVIE && (pressed_buttons & BUTTON_START) != 0u) {
+            movie_skip_frames = MOVIE_SKIP_FRAMES;
+        }
+        if (movie_skip_frames > 0u) {
+            --movie_skip_frames;
+            if (scene == SCENE_TITLE) movie_skip_frames = 0u;
+            else if (scene == SCENE_ATTRACT) auto_buttons = BUTTON_START;
         }
         if (scene == SCENE_TITLE && hide == HIDE_NONE && !game_select()) {
             hide = HIDE_ALL;
