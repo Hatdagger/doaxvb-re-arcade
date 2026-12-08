@@ -1,7 +1,7 @@
 # Arcade mode
 
 Work in progress in this fork. Arcade mode turns the game into a coin-op
-cabinet: a coin buys a credit, and a credit buys a run of 8 Exhibition
+cabinet: a coin buys a credit, and a credit buys a run of 3, 6 or 8 Exhibition
 matches against CPU pairs. The run's prize money is its score. A finished or
 abandoned run goes to name entry and a top 10 high score table.
 
@@ -50,28 +50,35 @@ limiting them to unlocked ones waits for a release.
   edges within 25 ms of the last coin ignored as bounce. Coins per credit and
   free play are operator settings.
 - **Run.** START with a credit opens team select: the player picks a girl,
-  her swimsuit and a partner. Then 8 rounds follow, each against a new CPU
-  pair on a new court.
-- **Difficulty.** Matches get longer and opponents a little stronger:
+  her swimsuit and a partner. Then the run's rounds follow, each against a
+  new CPU pair on a new court.
+- **Run length.** An operator setting (`RECOMP_ARCADE_ROUNDS` until the
+  operator menu stores it): **short** 3 rounds, **regular** 6 (the default)
+  or **extended** 8. A run keeps the length it started with. Time of day by
+  round (morning / afternoon / evening): short 1/1/1, regular 2/2/2,
+  extended 3/3/2. High score rows record the run's length ("ALL 6").
+- **Difficulty.** Matches get longer and opponents a little stronger. Every
+  length starts against two Unwilling opponents with a Confident partner
+  (then the game's own mood) and ends on Confident + Normal; never two
+  Confident.
 
-  | Round | Points to win | Opponents | Partner |
-  | --- | --- | --- | --- |
-  | 1 | 7 | Unwilling, Unwilling | Confident |
-  | 2 | 7 | Unwilling, Unwilling | the game's own |
-  | 3 to 5 | 7, 9, 9 | Unwilling, Normal | the game's own |
-  | 6 | 11 | Normal, Normal | the game's own |
-  | 7 | 11 | Confident, Unwilling | the game's own |
-  | 8 | 15 | Confident, Normal | the game's own |
+  | Length | Points to win | Opponents by round |
+  | --- | --- | --- |
+  | Short (3) | 7, 9, 11 | UU, UN, CN |
+  | Regular (6) | 7, 7, 9, 9, 11, 15 | UU, UN, UN, NN, CU, CN |
+  | Extended (8) | 7, 7, 7, 9, 9, 11, 11, 15 | UU, UU, UN, UN, UN, NN, CU, CN |
+
+  (U Unwilling, N Normal, C Confident.)
 
 - **Continue.** A lost match shows a 10 second countdown. START with a credit
   retries the same round, keeping the score less an optional penalty. The
   countdown running out ends the run.
-- **Ending.** Clearing round 8 plays the game's ending movie, then name
+- **Ending.** Clearing the last round plays the game's ending movie, then name
   entry.
 - **Swimsuits.** Each cleared round gives the girl and her partner a
   swimsuit: one every girl can wear that neither owns yet, else one that one
   of them lacks. A girl who owns every shared suit gets one of her own three
-  gift-only suits instead. Clearing all 8 rounds gives that run's shared suits
+  gift-only suits instead. Clearing every round of the run gives that run's shared suits
   to every girl. Awards live in the arcade file, never in a vacation save.
 - **Second player.** A second player can join a run: take over the partner,
   replace the partner with a girl of their choosing, play a versus match, or

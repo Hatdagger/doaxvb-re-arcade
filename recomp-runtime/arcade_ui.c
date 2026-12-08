@@ -290,13 +290,14 @@ static void draw_high_scores(RecompCanvas *c, const ArcadeUiView *v)
         team_name(&line, e->girl, e->partner);
         ink(c, rx + 176.0f, ry + 7.0f, 15.0f, RECOMP_CANVAS_LEFT, with_alpha(INK, a), line.text);
         line_clear(&line);
-        if (e->rounds_cleared >= ARCADE_ROUNDS) {
-            put(&line, "ALL");
+        const uint8_t total = e->rounds_total != 0u ? e->rounds_total : ARCADE_ROUNDS;
+        if (e->rounds_cleared >= total) {
+            put_plain(put(&line, "ALL "), total);
         } else {
-            put_plain(put(put_plain(&line, e->rounds_cleared), "/"), ARCADE_ROUNDS);
+            put_plain(put(put_plain(&line, e->rounds_cleared), "/"), total);
         }
         ink(c, rx + 384.0f, ry + 7.0f, 15.0f, RECOMP_CANVAS_CENTER,
-            with_alpha(e->rounds_cleared >= ARCADE_ROUNDS ? CORAL : INK, a), line.text);
+            with_alpha(e->rounds_cleared >= total ? CORAL : INK, a), line.text);
         line_clear(&line);
         put_number(&line, e->score);
         ink(c, rx + w - 40.0f, ry + 5.0f, 19.0f, RECOMP_CANVAS_RIGHT, with_alpha(INK, a), line.text);
@@ -514,9 +515,15 @@ static void draw_pick(RecompCanvas *c, const ArcadeUiView *v, bool partner)
 
 /* ---- Matches ---------------------------------------------------------------------- */
 
-static void round_label(Line *line, uint8_t round)
+/* The run's length; 0 (an older view) is the extended 8. */
+static uint8_t run_rounds(const ArcadeUiView *v)
 {
-    if (round + 1u >= ARCADE_ROUNDS) {
+    return v->rounds != 0u && v->rounds <= ARCADE_ROUNDS ? v->rounds : ARCADE_ROUNDS;
+}
+
+static void round_label(Line *line, const ArcadeUiView *v, uint8_t round)
+{
+    if (round + 1u >= run_rounds(v)) {
         put(line, "FINAL ROUND");
     } else {
         put_plain(put(line, "ROUND "), round + 1u);
@@ -531,7 +538,7 @@ static void draw_round_intro(RecompCanvas *c, const ArcadeUiView *v)
     banner(c, 168.0f, 128.0f, 0xB022B4E6u, 0xD00A4F86u, a);
     Line line;
     line_clear(&line);
-    round_label(&line, v->round);
+    round_label(&line, v, v->round);
     const float slide = (1.0f - ease(v->frame, 4u, 22u)) * 320.0f;
     heading(c, SCREEN_W * 0.5f - slide, 178.0f, 50.0f, RECOMP_CANVAS_CENTER, with_alpha(WHITE, a), line.text);
     line_clear(&line);
@@ -544,8 +551,8 @@ static void draw_round_intro(RecompCanvas *c, const ArcadeUiView *v)
         text(c, SCREEN_W * 0.5f, 262.0f, 17.0f, RECOMP_CANVAS_CENTER, with_alpha(WHITE, a), line.text);
     }
     /* Round pips along the top. */
-    for (uint8_t r = 0u; r < ARCADE_ROUNDS; ++r) {
-        const float px = SCREEN_W * 0.5f - 3.5f * 22.0f + (float)r * 22.0f;
+    for (uint8_t r = 0u; r < run_rounds(v); ++r) {
+        const float px = SCREEN_W * 0.5f - (float)(run_rounds(v) - 1u) * 11.0f + (float)r * 22.0f;
         const uint32_t color = r < v->round ? GOLD : (r == v->round ? CORAL : 0x80FFFFFFu);
         recomp_canvas_arc(c, px, 150.0f, r == v->round ? 7.0f : 5.0f, 0.0f, 1.0f, with_alpha(color, a));
     }
@@ -560,7 +567,7 @@ static void draw_match(RecompCanvas *c, const ArcadeUiView *v)
     put_number(&line, v->score);
     text(c, SCREEN_W * 0.5f, 10.0f, 18.0f, RECOMP_CANVAS_CENTER, WHITE, line.text);
     line_clear(&line);
-    put_plain(put(put_plain(put(&line, "R"), v->round + 1u), "/"), ARCADE_ROUNDS);
+    put_plain(put(put_plain(put(&line, "R"), v->round + 1u), "/"), run_rounds(v));
     RecompCanvasItem *round = recomp_canvas_text_at(c, SCREEN_W - 16.0f, 10.0f, 16.0f, RECOMP_CANVAS_RIGHT,
         RECOMP_CANVAS_FONT_BODY, GOLD, INK_SOFT, line.text);
     if (round != NULL) round->flags |= RECOMP_CANVAS_ANCHOR_RIGHT;
@@ -576,10 +583,10 @@ static void draw_round_clear(RecompCanvas *c, const ArcadeUiView *v)
     banner(c, y, h, 0xF0FF7FA6u, 0xF8E8457Au, in); /* opaque enough to hide the menu */
     Line line;
     line_clear(&line);
-    if (v->round + 1u >= ARCADE_ROUNDS) {
+    if (v->round + 1u >= run_rounds(v)) {
         put(&line, "ALL ROUNDS CLEAR!");
     } else {
-        round_label(&line, v->round);
+        round_label(&line, v, v->round);
         put(&line, " CLEAR!");
     }
     const float slide = (1.0f - ease(v->frame, 0u, 18u)) * 200.0f;
@@ -618,7 +625,7 @@ static void draw_continue(RecompCanvas *c, const ArcadeUiView *v)
     coin_prompt(c, v, 330.0f, 30.0f);
     Line line;
     line_clear(&line);
-    round_label(&line, v->round);
+    round_label(&line, v, v->round);
     put(&line, "   SCORE ");
     put_number(&line, v->score);
     text(c, SCREEN_W * 0.5f, 378.0f, 16.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFFDDF3FFu, in), line.text);
@@ -1124,7 +1131,7 @@ static unsigned scene_spike(RecompCanvas *c, const Court *k, uint32_t frame, flo
 
 static uint8_t ladder_points(const ArcadeUiView *v, unsigned round)
 {
-    static const uint8_t fallback[ARCADE_ROUNDS] = {7u, 7u, 7u, 9u, 9u, 11u, 11u, 15u};
+    static const uint8_t fallback[ARCADE_ROUNDS] = {7u, 7u, 9u, 9u, 11u, 15u, 15u, 15u}; /* regular run */
     if (v->config != NULL && v->config->ladder[round].points_to_win != 0u) {
         return v->config->ladder[round].points_to_win;
     }
@@ -1163,7 +1170,7 @@ static unsigned scene_rules(RecompCanvas *c, const Court *k, const ArcadeUiView 
     put_plain(put(put_plain(&line, us), "  -  "), them);
     heading(c, k->x + k->w * 0.5f, k->y + 8.0f, 24.0f, RECOMP_CANVAS_CENTER, with_alpha(WHITE, a), line.text);
     line_clear(&line);
-    const unsigned round = v->round >= 1u && v->round <= ARCADE_ROUNDS ? v->round - 1u : 0u;
+    const unsigned round = v->round >= 1u && v->round <= run_rounds(v) ? v->round - 1u : 0u;
     put(put_plain(put(&line, "FIRST TO "), ladder_points(v, round)), "");
     text(c, k->x + k->w * 0.5f, k->y + 38.0f, 13.0f, RECOMP_CANVAS_CENTER, with_alpha(WHITE, a), line.text);
     return t < 0.6f ? 0u : (our_serve == (won[rally] == 0u) ? 0u : 1u);
@@ -1201,7 +1208,7 @@ static void draw_lesson(RecompCanvas *c, const ArcadeUiView *v)
     if (n == 3u) {
         /* The arcade's ladder under the court. */
         ink(c, k.x, k.y + k.h + 14.0f, 12.0f, RECOMP_CANVAS_LEFT, with_alpha(SEA, in), "POINTS TO WIN, ROUND BY ROUND");
-        for (unsigned r = 0u; r < ARCADE_ROUNDS; ++r) {
+        for (unsigned r = 0u; r < run_rounds(v); ++r) {
             Line line;
             line_clear(&line);
             put_plain(&line, ladder_points(v, r));

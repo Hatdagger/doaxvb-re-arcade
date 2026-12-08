@@ -111,7 +111,7 @@ static void seed_scores(void)
         {"TNA", 0, 3, 6, 960000},  {"AYA", 4, 1, 5, 720000},  {"LEI", 3, 0, 4, 515000},
         {"HIT", 5, 2, 3, 330000}};
     for (unsigned i = 0u; i < sizeof seed / sizeof seed[0]; ++i) {
-        ArcadeHighScore entry = {{0}, seed[i].girl, seed[i].partner, seed[i].rounds, seed[i].score};
+        ArcadeHighScore entry = {{0}, seed[i].girl, seed[i].partner, seed[i].rounds, seed[i].score, 8u};
         for (unsigned k = 0u; k < 4u; ++k) entry.name[k] = seed[i].name[k];
         arcade_high_score_insert(&progress.scores, &entry);
     }
@@ -153,6 +153,7 @@ static const uint8_t invented_ratings[ARCADE_GIRLS][ARCADE_UI_STATS] = {
 /* Fills the parts of the view that mirror the model. */
 static void sync_view(void)
 {
+    view.rounds = config.rounds;
     if (view.cursor < ARCADE_GIRLS) {
         memcpy(view.rating, invented_ratings[view.cursor], sizeof view.rating);
         view.ratings_known = true;
@@ -206,7 +207,7 @@ static void start_round(void)
 static void end_run(void)
 {
     view.rank = arcade_high_score_rank(&progress.scores, run.score);
-    view.cleared = arcade_run_cleared(&run) >= ARCADE_ROUNDS;
+    view.cleared = arcade_run_cleared(&run) >= (config.rounds != 0u ? config.rounds : ARCADE_ROUNDS);
     if (view.rank >= 0) {
         arcade_name_begin(&run.name);
         go(ARCADE_UI_NAME_ENTRY, NAME_SECONDS);
@@ -480,7 +481,7 @@ EXPORT void preview_jump(uint32_t screen)
     case ARCADE_UI_NAME_ENTRY:
         run.state = ARCADE_NAME_ENTRY;
         run.score = progress.scores.count != 0u ? progress.scores.entry[0].score + 95000u : 615000u;
-        run.round = ARCADE_ROUNDS;
+        run.round = config.rounds != 0u ? config.rounds : ARCADE_ROUNDS;
         end_run();
         view.cleared = true;
         break;

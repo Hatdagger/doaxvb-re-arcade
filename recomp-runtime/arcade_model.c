@@ -12,24 +12,52 @@ void arcade_config_default(ArcadeConfig *config)
        longer matches near the end, and a Confident opponent only in the
        last two rounds, never two. The partner starts Confident and is then
        left to the game, which lowers her after close games or losses. */
-    static const ArcadeRoundSetup ladder[ARCADE_ROUNDS] = {
-        {7, {ARCADE_UNWILLING, ARCADE_UNWILLING}, ARCADE_CONFIDENT},
-        {7, {ARCADE_UNWILLING, ARCADE_UNWILLING}, ARCADE_GAME_OWN},
-        {7, {ARCADE_UNWILLING, ARCADE_NORMAL}, ARCADE_GAME_OWN},
-        {9, {ARCADE_UNWILLING, ARCADE_NORMAL}, ARCADE_GAME_OWN},
-        {9, {ARCADE_UNWILLING, ARCADE_NORMAL}, ARCADE_GAME_OWN},
-        {11, {ARCADE_NORMAL, ARCADE_NORMAL}, ARCADE_GAME_OWN},
-        {11, {ARCADE_CONFIDENT, ARCADE_UNWILLING}, ARCADE_GAME_OWN},
-        {15, {ARCADE_CONFIDENT, ARCADE_NORMAL}, ARCADE_GAME_OWN},
-    };
-
     memset(config, 0, sizeof *config);
     config->coins_per_credit = 1;
     config->free_play = false;
     config->continue_seconds = 10;
     config->suits_per_round = 1;
     config->continue_penalty_percent = 0;
-    memcpy(config->ladder, ladder, sizeof ladder);
+    arcade_config_set_rounds(config, ARCADE_ROUNDS_REGULAR);
+}
+
+void arcade_config_set_rounds(ArcadeConfig *config, uint8_t rounds)
+{
+    enum { U = ARCADE_UNWILLING, N = ARCADE_NORMAL, C = ARCADE_CONFIDENT, G = ARCADE_GAME_OWN };
+    static const ArcadeRoundSetup extended[ARCADE_ROUNDS] = {
+        {7, {U, U}, C}, {7, {U, U}, G}, {7, {U, N}, G},  {9, {U, N}, G},
+        {9, {U, N}, G}, {11, {N, N}, G}, {11, {C, U}, G}, {15, {C, N}, G},
+    };
+    static const ArcadeRoundSetup regular[ARCADE_ROUNDS_REGULAR] = {
+        {7, {U, U}, C}, {7, {U, N}, G}, {9, {U, N}, G}, {9, {N, N}, G}, {11, {C, U}, G}, {15, {C, N}, G},
+    };
+    static const ArcadeRoundSetup shorter[ARCADE_ROUNDS_SHORT] = {
+        {7, {U, U}, C}, {9, {U, N}, G}, {11, {C, N}, G},
+    };
+    const ArcadeRoundSetup *ladder = regular;
+
+    if (rounds == ARCADE_ROUNDS) ladder = extended;
+    else if (rounds == ARCADE_ROUNDS_SHORT) ladder = shorter;
+    else rounds = ARCADE_ROUNDS_REGULAR;
+    config->rounds = rounds;
+    memset(config->ladder, 0, sizeof config->ladder);
+    memcpy(config->ladder, ladder, rounds * sizeof *ladder);
+}
+
+ArcadeTimeOfDay arcade_round_time_of_day(uint8_t rounds, uint8_t round)
+{
+    static const uint8_t extended[ARCADE_ROUNDS] = {0, 0, 0, 1, 1, 1, 2, 2};
+    static const uint8_t regular[ARCADE_ROUNDS_REGULAR] = {0, 0, 1, 1, 2, 2};
+    static const uint8_t shorter[ARCADE_ROUNDS_SHORT] = {0, 1, 2};
+
+    if (rounds == ARCADE_ROUNDS) return (ArcadeTimeOfDay)extended[round < rounds ? round : rounds - 1u];
+    if (rounds == ARCADE_ROUNDS_SHORT) return (ArcadeTimeOfDay)shorter[round < rounds ? round : rounds - 1u];
+    return (ArcadeTimeOfDay)regular[round < ARCADE_ROUNDS_REGULAR ? round : ARCADE_ROUNDS_REGULAR - 1u];
+}
+
+static uint8_t run_length(uint8_t rounds)
+{
+    return rounds == ARCADE_ROUNDS || rounds == ARCADE_ROUNDS_SHORT ? rounds : ARCADE_ROUNDS_REGULAR;
 }
 
 /* ---- Coins and credits ---------------------------------------------- */
@@ -295,6 +323,7 @@ bool arcade_run_start(ArcadeRun *run, ArcadeCoins *coins, const ArcadeConfig *co
     }
     arcade_run_reset(run);
     run->state = ARCADE_SELECT;
+    run->rounds = run_length(config->rounds);
     return true;
 }
 
@@ -373,7 +402,9 @@ bool arcade_opponent_schedule(uint8_t girl, uint8_t partner, uint32_t seed, uint
 
 const ArcadeRoundSetup *arcade_run_round(const ArcadeRun *run, const ArcadeConfig *config)
 {
-    return &config->ladder[run->round < ARCADE_ROUNDS ? run->round : ARCADE_ROUNDS - 1];
+    const uint8_t rounds = run_length(run->rounds);
+
+    return &config->ladder[run->round < rounds ? run->round : rounds - 1u];
 }
 
 static void begin_name_entry(ArcadeRun *run)
@@ -405,7 +436,7 @@ void arcade_run_match_over(ArcadeRun *run, const ArcadeConfig *config, const Arc
             run->awarded[run->awarded_count++] = award.shared;
         }
     }
-    if (++run->round >= ARCADE_ROUNDS) {
+    if (++run->round >= run_length(run->rounds)) {
         run->state = ARCADE_ENDING;
     }
 }
@@ -456,6 +487,7 @@ int arcade_run_finish(ArcadeRun *run, ArcadeHighScores *table)
     entry.girl = run->girl;
     entry.partner = run->partner;
     entry.rounds_cleared = run->round;
+    entry.rounds_total = run_length(run->rounds);
     entry.score = run->score;
     rank = arcade_high_score_insert(table, &entry);
     arcade_run_reset(run);
@@ -492,7 +524,7 @@ ArcadeVersusOutcome arcade_versus_rematch_answer(ArcadeVersus *versus, bool take
 /* Layout, little-endian:
      magic "DXAR", u32 version, u32 body size,
      body: owned[ARCADE_SUIT_END], u8 score count, then ARCADE_HIGH_SCORES
-           entries of name[4], girl, partner, rounds, pad, u32 score,
+           entries of name[4], girl, partner, rounds cleared, run length (0 = 8), u32 score,
            u32 coins, u32 runs, u32 clears,
            (version 2) u16 credits, u8 coins towards the next credit, pad,
      u32 checksum of the body (FNV-1a). */
@@ -554,6 +586,7 @@ void arcade_progress_write(const ArcadeProgress *progress, uint8_t *out)
             at[4] = entry->girl;
             at[5] = entry->partner;
             at[6] = entry->rounds_cleared;
+            at[7] = entry->rounds_total;
             put32(at + 8, entry->score);
         }
         at += ENTRY_SIZE;
@@ -593,6 +626,7 @@ bool arcade_progress_read(ArcadeProgress *progress, const uint8_t *in, size_t si
         entry->girl = record[4];
         entry->partner = record[5];
         entry->rounds_cleared = record[6];
+        entry->rounds_total = record[7] != 0u ? record[7] : ARCADE_ROUNDS; /* older files: 8 */
         entry->score = get32(record + 8);
     }
     at += ARCADE_HIGH_SCORES * ENTRY_SIZE;

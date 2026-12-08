@@ -53,12 +53,68 @@ static int test_coins(void)
     return 0;
 }
 
+static int test_lengths(void)
+{
+    static const uint8_t lengths[3] = {ARCADE_ROUNDS_SHORT, ARCADE_ROUNDS_REGULAR, ARCADE_ROUNDS};
+    static const uint8_t finals[3] = {11, 15, 15};
+    ArcadeConfig config;
+    ArcadeCoins coins;
+    ArcadeRun run;
+    ArcadeWardrobe wardrobe;
+    ArcadeSuitCatalog catalog;
+
+    make_catalog(&catalog);
+    arcade_config_default(&config);
+    CHECK(config.rounds == ARCADE_ROUNDS_REGULAR);
+    arcade_config_set_rounds(&config, 4); /* not offered: regular */
+    CHECK(config.rounds == ARCADE_ROUNDS_REGULAR);
+    for (unsigned i = 0; i < 3u; ++i) {
+        const uint8_t n = lengths[i];
+        unsigned times[3] = {0};
+
+        arcade_config_set_rounds(&config, n);
+        CHECK(config.rounds == n && config.ladder[0].partner == ARCADE_CONFIDENT);
+        CHECK(config.ladder[0].opponent[0] == ARCADE_UNWILLING && config.ladder[0].opponent[1] == ARCADE_UNWILLING);
+        CHECK(config.ladder[n - 1].opponent[0] == ARCADE_CONFIDENT && config.ladder[n - 1].opponent[1] == ARCADE_NORMAL);
+        CHECK(config.ladder[n - 1].points_to_win == finals[i]);
+        for (unsigned r = 0; r < n; ++r) {
+            const ArcadeRoundSetup *setup = &config.ladder[r];
+
+            CHECK((setup->opponent[0] == ARCADE_CONFIDENT) + (setup->opponent[1] == ARCADE_CONFIDENT) <= 1);
+            if (r > 0) CHECK(setup->points_to_win >= config.ladder[r - 1].points_to_win);
+            ++times[arcade_round_time_of_day(n, (uint8_t)r)];
+            if (r > 0) CHECK(arcade_round_time_of_day(n, (uint8_t)r) >= arcade_round_time_of_day(n, (uint8_t)(r - 1)));
+        }
+        if (n == 3) CHECK(times[0] == 1 && times[1] == 1 && times[2] == 1);
+        if (n == 6) CHECK(times[0] == 2 && times[1] == 2 && times[2] == 2);
+        if (n == 8) CHECK(times[0] == 3 && times[1] == 3 && times[2] == 2);
+
+        /* A run keeps the length it started with. */
+        memset(&coins, 0, sizeof coins);
+        memset(&wardrobe, 0, sizeof wardrobe);
+        coins.credits = 1;
+        arcade_run_reset(&run);
+        CHECK(arcade_run_start(&run, &coins, &config) && run.rounds == n);
+        arcade_config_set_rounds(&config, n == 3 ? 8 : 3);
+        arcade_run_team(&run, 0, 1);
+        for (unsigned r = 0; r < n; ++r) {
+            const ArcadeMatchResult win = {true, 1};
+
+            CHECK(run.state == ARCADE_MATCH);
+            arcade_run_match_over(&run, &config, &win, &wardrobe, &catalog, r, FPS);
+        }
+        CHECK(run.state == ARCADE_ENDING && arcade_run_cleared(&run) == n);
+    }
+    return 0;
+}
+
 static int test_ladder(void)
 {
     ArcadeConfig config;
     unsigned confident_rounds = 0;
 
     arcade_config_default(&config);
+    arcade_config_set_rounds(&config, ARCADE_ROUNDS);
     CHECK(config.ladder[0].partner == ARCADE_CONFIDENT);
     for (unsigned round = 0; round < ARCADE_ROUNDS; ++round) {
         const ArcadeRoundSetup *setup = &config.ladder[round];
@@ -210,6 +266,7 @@ static int test_run(void)
     const ArcadeMatchResult win = {true, 1000}, loss = {false, 0};
 
     arcade_config_default(&config);
+    arcade_config_set_rounds(&config, ARCADE_ROUNDS); /* the extended run */
     config.continue_penalty_percent = 50;
     memset(&coins, 0, sizeof coins);
     memset(&wardrobe, 0, sizeof wardrobe);
@@ -249,6 +306,7 @@ static int test_run(void)
     enter_name(&run);
     CHECK(arcade_run_finish(&run, &table) == 0);
     CHECK(table.entry[0].score == 6500 && table.entry[0].rounds_cleared == ARCADE_ROUNDS);
+    CHECK(table.entry[0].rounds_total == ARCADE_ROUNDS);
     CHECK(table.entry[0].girl == 1 && table.entry[0].partner == 4);
     CHECK(run.state == ARCADE_ATTRACT);
 
@@ -371,7 +429,7 @@ static int test_schedule(void)
 
 int main(void)
 {
-    if (test_schedule() || test_coins() || test_ladder() || test_awards() || test_high_scores() || test_name_entry() ||
+    if (test_schedule() || test_coins() || test_ladder() || test_lengths() || test_awards() || test_high_scores() || test_name_entry() ||
         test_run() || test_versus() || test_file()) {
         return 1;
     }

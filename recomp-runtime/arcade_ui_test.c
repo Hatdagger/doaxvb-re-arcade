@@ -64,7 +64,7 @@ int main(void)
     arcade_config_default(&config);
     ArcadeHighScores scores;
     memset(&scores, 0, sizeof scores);
-    ArcadeHighScore best = {"KAS", 1u, 5u, ARCADE_ROUNDS, 1840000u};
+    ArcadeHighScore best = {"KAS", 1u, 5u, ARCADE_ROUNDS, 1840000u, ARCADE_ROUNDS};
     arcade_high_score_insert(&scores, &best);
     ArcadeWardrobe wardrobe;
     ArcadeSuitCatalog catalog;
@@ -143,7 +143,7 @@ int main(void)
     view.screen = ARCADE_UI_HIGH_SCORES;
     view.frame = 600u;
     arcade_ui_draw(&view, &canvas);
-    check(shows("KAS") && shows("Kasumi & Hitomi") && shows("ALL") && shows("1,840,000"), "a high score row");
+    check(shows("KAS") && shows("Kasumi & Hitomi") && shows("ALL 8") && shows("1,840,000"), "a high score row");
 
     view.screen = ARCADE_UI_UNLOCKS;
     view.unlock_girl = 1u;
