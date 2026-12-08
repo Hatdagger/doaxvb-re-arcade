@@ -52,9 +52,14 @@ limiting them to unlocked ones waits for a release.
 - **Run.** START with a credit opens team select: the player picks a girl,
   her swimsuit and a partner. Then the run's rounds follow, each against a
   new CPU pair on a new court.
-- **Run length.** An operator setting (`RECOMP_ARCADE_ROUNDS` until the
-  operator menu stores it): **short** 3 rounds, **regular** 6 (the default)
-  or **extended** 8. A run keeps the length it started with. Time of day by
+- **Run length.** **Short** 3 rounds, **regular** 6 or **extended** 8. By
+  default the player picks it first after START (CHOOSE YOUR RUN, left and
+  right, A or START, 20 s keeps the preselected one; B on the girl pick goes
+  back to it). The operator sets which lengths are offered and the
+  preselected one: all, some, or one/none, which shows no choice
+  (`RECOMP_ARCADE_RUNS`, e.g. `3,6,8` or `6`, and `RECOMP_ARCADE_ROUNDS` for
+  the preselected one, until the operator menu stores them). A run keeps the
+  length it started with. Time of day by
   round (morning / afternoon / evening): short 1/1/1, regular 2/2/2,
   extended 3/3/2. High score rows record the run's length ("ALL 6").
 - **Difficulty.** Matches get longer and opponents a little stronger. Every
@@ -64,8 +69,8 @@ limiting them to unlocked ones waits for a release.
 
   | Length | Points to win | Opponents by round |
   | --- | --- | --- |
-  | Short (3) | 7, 9, 11 | UU, UN, CN |
-  | Regular (6) | 7, 7, 9, 9, 11, 15 | UU, UN, UN, NN, CU, CN |
+  | Short (3) | 7, 7, 7 | UU, UN, CN |
+  | Regular (6) | 7, 7, 7, 7, 11, 11 | UU, UN, UN, NN, CU, CN |
   | Extended (8) | 7, 7, 7, 9, 9, 11, 11, 15 | UU, UU, UN, UN, UN, NN, CU, CN |
 
   (U Unwilling, N Normal, C Confident.)

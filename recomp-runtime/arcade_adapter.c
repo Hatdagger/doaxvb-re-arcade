@@ -386,6 +386,18 @@ static bool prepare(void)
         const char *rounds = getenv("RECOMP_ARCADE_ROUNDS");
 
         if (rounds != NULL && rounds[0] != '\0') arcade_config_set_rounds(&config, (uint8_t)atoi(rounds));
+        /* Lengths the player may pick from, e.g. "3,6,8" (the default) or
+           "6"; one length (or "none") shows no choice and plays the above. */
+        const char *runs = getenv("RECOMP_ARCADE_RUNS");
+        if (runs != NULL && runs[0] != '\0') {
+            uint8_t mask = 0u;
+
+            for (const char *at = runs; *at != '\0'; ++at) {
+                if (*at >= '0' && *at <= '9') mask |= arcade_run_bit((uint8_t)atoi(at));
+                while (at[1] >= '0' && at[1] <= '9') ++at;
+            }
+            arcade_config_set_offered(&config, mask);
+        }
     }
     arcade_run_reset(&run);
     load_progress();
@@ -701,7 +713,9 @@ static void mask_results(bool on)
    own menus. */
 enum { PICK_SECONDS = 20 };
 
-static uint8_t pick_step;   /* 0 the girl, 1 the partner */
+enum { PICK_GIRL = 0, PICK_PARTNER = 1, PICK_RUN = 2 };
+static uint8_t pick_step;   /* PICK_RUN (when offered), then the girl, then the partner */
+static uint8_t pick_rounds; /* the run length under the cursor */
 static uint8_t pick_cursor, picked_girl = ARCADE_NO_GIRL;
 static uint32_t pick_frames;
 
@@ -718,7 +732,8 @@ static bool game_select(void)
 
 static void begin_pick(void)
 {
-    pick_step = 0u;
+    pick_step = arcade_config_offers_choice(&config) ? PICK_RUN : PICK_GIRL;
+    pick_rounds = run.rounds;
     pick_cursor = run.girl < ARCADE_GIRLS ? run.girl : arcade_ui_pick_girl_at(0u);
     picked_girl = ARCADE_NO_GIRL;
     pick_frames = 0u;
@@ -753,13 +768,35 @@ static void leave_title(void)
     if (*recomp_memory(STEP_LEAVING, 1u) == 0u) *recomp_memory(STEP_LEAVING, 1u) = 1u;
 }
 
+/* The run's length, when the operator offers a choice: left/right, A or
+   START, or the timer keeps the preselected one. */
+static void pick_run(void)
+{
+    if (pressed_buttons & BUTTON_LEFT) pick_rounds = arcade_run_length_move(&config, pick_rounds, -1);
+    if (pressed_buttons & BUTTON_RIGHT) pick_rounds = arcade_run_length_move(&config, pick_rounds, 1);
+    if (!(pressed_a || (pressed_buttons & BUTTON_START) != 0u || ++pick_frames >= PICK_SECONDS * FPS)) return;
+    arcade_run_choose_length(&run, &config, pick_rounds);
+    fprintf(stderr, "[arcade] run length %u\n", (unsigned)run.rounds);
+    pick_step = PICK_GIRL;
+    pick_frames = 0u;
+}
+
 static void pick_team(void)
 {
+    if (pick_step == PICK_RUN) {
+        pick_run();
+        return;
+    }
     const uint8_t taken = pick_step == 0u ? ARCADE_NO_GIRL : picked_girl;
     bool confirm;
 
     if (pressed_buttons & BUTTON_LEFT) pick_cursor = arcade_ui_pick_move(pick_cursor, -1, taken);
     if (pressed_buttons & BUTTON_RIGHT) pick_cursor = arcade_ui_pick_move(pick_cursor, 1, taken);
+    if (pick_step == PICK_GIRL && pressed_b && arcade_config_offers_choice(&config)) {
+        pick_step = PICK_RUN; /* back to the run length */
+        pick_frames = 0u;
+        return;
+    }
     if (pick_step == 1u && pressed_b) {
         pick_step = 0u;
         pick_cursor = picked_girl;
@@ -985,6 +1022,7 @@ static ArcadeUiScreen pick_screen(uint8_t scene)
         return attract_page();
     case ARCADE_SELECT:
         if ((scene != SCENE_MENU && scene != SCENE_TITLE) || game_select()) return ARCADE_UI_NONE;
+        if (pick_step == PICK_RUN) return ARCADE_UI_PICK_RUN;
         return pick_step == 0u ? ARCADE_UI_PICK_GIRL : ARCADE_UI_PICK_PARTNER;
     case ARCADE_MATCH:
         /* Between the picks or a won round and the next match: black, so
@@ -1034,10 +1072,11 @@ static void show(uint8_t scene)
     view.free_play = config.free_play;
     view.girl = run.girl;
     view.partner = run.partner;
-    if (screen == ARCADE_UI_PICK_GIRL || screen == ARCADE_UI_PICK_PARTNER) {
+    if (screen == ARCADE_UI_PICK_GIRL || screen == ARCADE_UI_PICK_PARTNER || screen == ARCADE_UI_PICK_RUN) {
         view.girl = picked_girl;
         view.partner = ARCADE_NO_GIRL;
-        view.cursor = pick_cursor;
+        view.cursor = pick_step == PICK_RUN ? pick_rounds : pick_cursor;
+        view.runs_offered = config.runs_offered;
         view.seconds_total = PICK_SECONDS;
         view.seconds_left = pick_seconds_left();
         /* Over the title the turning island shows through; the main menu

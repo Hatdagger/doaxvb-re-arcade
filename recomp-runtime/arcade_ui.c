@@ -452,6 +452,30 @@ static void draw_profile(RecompCanvas *c, const ArcadeUiView *v)
     }
 }
 
+/* The run's length, first after START when the operator offers a choice:
+   three cards over the turning island, the ones not offered greyed out.
+   A placeholder layout; the overlay thread owns its look. */
+static void draw_pick_run(RecompCanvas *c, const ArcadeUiView *v)
+{
+    static const uint8_t lengths[3] = {ARCADE_ROUNDS_SHORT, ARCADE_ROUNDS_REGULAR, ARCADE_ROUNDS};
+    static const char *const names[3] = {"SHORT", "REGULAR", "EXTENDED"};
+    const float in = ease(v->frame, 0u, 24u);
+    heading(c, SCREEN_W * 0.5f, 84.0f, 30.0f, RECOMP_CANVAS_CENTER, with_alpha(WHITE, in), "CHOOSE YOUR RUN");
+    if (v->seconds_total != 0u) countdown_ring(c, SCREEN_W - 50.0f, 46.0f, 28.0f, v->seconds_left, v->seconds_total, v->frame);
+    for (unsigned i = 0u; i < 3u; ++i) {
+        const bool offered = (v->runs_offered & arcade_run_bit(lengths[i])) != 0u;
+        const bool here = v->cursor == lengths[i];
+        const float x = 70.0f + 175.0f * (float)i, y = 180.0f + (here ? -8.0f * in : 0.0f);
+        panel(c, x, y, 150.0f, 130.0f, in * (offered ? 1.0f : 0.45f));
+        if (here) recomp_canvas_fill(c, x + 8.0f, y + 8.0f, 134.0f, 6.0f, 3.0f, CORAL, CORAL);
+        ink(c, x + 75.0f, y + 26.0f, 20.0f, RECOMP_CANVAS_CENTER, with_alpha(here ? CORAL : INK, in), names[i]);
+        Line line;
+        line_clear(&line);
+        put(put_plain(&line, lengths[i]), " ROUNDS");
+        ink(c, x + 75.0f, y + 62.0f, 16.0f, RECOMP_CANVAS_CENTER, with_alpha(offered ? INK : GREY, in), line.text);
+    }
+}
+
 static void draw_pick(RecompCanvas *c, const ArcadeUiView *v, bool partner)
 {
     /* The airplane window stays in view: a step badge top left, a timer
@@ -1137,7 +1161,7 @@ static unsigned scene_spike(RecompCanvas *c, const Court *k, uint32_t frame, flo
 
 static uint8_t ladder_points(const ArcadeUiView *v, unsigned round)
 {
-    static const uint8_t fallback[ARCADE_ROUNDS] = {7u, 7u, 9u, 9u, 11u, 15u, 15u, 15u}; /* regular run */
+    static const uint8_t fallback[ARCADE_ROUNDS] = {7u, 7u, 7u, 7u, 11u, 11u, 11u, 11u}; /* regular run */
     if (v->config != NULL && v->config->ladder[round].points_to_win != 0u) {
         return v->config->ladder[round].points_to_win;
     }
@@ -1292,6 +1316,7 @@ void arcade_ui_draw(const ArcadeUiView *view, RecompCanvas *canvas)
     case ARCADE_UI_HIGH_SCORES: draw_high_scores(canvas, view); break;
     case ARCADE_UI_UNLOCKS: draw_unlocks(canvas, view); break;
     case ARCADE_UI_PICK_GIRL: draw_pick(canvas, view, false); break;
+    case ARCADE_UI_PICK_RUN: draw_pick_run(canvas, view); break;
     case ARCADE_UI_PICK_PARTNER: draw_pick(canvas, view, true); break;
     case ARCADE_UI_ROUND_INTRO: draw_round_intro(canvas, view); break;
     case ARCADE_UI_MATCH: draw_match(canvas, view); break;

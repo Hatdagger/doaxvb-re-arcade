@@ -56,7 +56,7 @@ static int test_coins(void)
 static int test_lengths(void)
 {
     static const uint8_t lengths[3] = {ARCADE_ROUNDS_SHORT, ARCADE_ROUNDS_REGULAR, ARCADE_ROUNDS};
-    static const uint8_t finals[3] = {11, 15, 15};
+    static const uint8_t finals[3] = {7, 11, 15};
     ArcadeConfig config;
     ArcadeCoins coins;
     ArcadeRun run;
@@ -65,7 +65,24 @@ static int test_lengths(void)
 
     make_catalog(&catalog);
     arcade_config_default(&config);
-    CHECK(config.rounds == ARCADE_ROUNDS_REGULAR);
+    CHECK(config.rounds == ARCADE_ROUNDS_REGULAR && arcade_config_offers_choice(&config));
+    CHECK(arcade_run_length_move(&config, 6, 1) == 8 && arcade_run_length_move(&config, 6, -1) == 3);
+    CHECK(arcade_run_length_move(&config, 8, 1) == 3);
+    config.runs_offered = ARCADE_RUN_SHORT | ARCADE_RUN_EXTENDED;
+    CHECK(arcade_run_length_move(&config, 3, 1) == 8 && arcade_run_length_move(&config, 8, 1) == 3);
+    memset(&coins, 0, sizeof coins);
+    coins.credits = 1;
+    arcade_run_reset(&run);
+    CHECK(arcade_run_start(&run, &coins, &config));
+    CHECK(!arcade_run_choose_length(&run, &config, 6)); /* not offered */
+    CHECK(arcade_run_choose_length(&run, &config, 3) && run.rounds == 3 && config.ladder[2].points_to_win != 0);
+    arcade_config_set_offered(&config, ARCADE_RUN_EXTENDED);
+    CHECK(!arcade_config_offers_choice(&config) && config.rounds == ARCADE_ROUNDS);
+    config.runs_offered = ARCADE_RUN_REGULAR;
+    CHECK(!arcade_config_offers_choice(&config));
+    config.runs_offered = 0;
+    CHECK(!arcade_config_offers_choice(&config));
+    config.runs_offered = ARCADE_RUN_ALL;
     arcade_config_set_rounds(&config, 4); /* not offered: regular */
     CHECK(config.rounds == ARCADE_ROUNDS_REGULAR);
     for (unsigned i = 0; i < 3u; ++i) {
