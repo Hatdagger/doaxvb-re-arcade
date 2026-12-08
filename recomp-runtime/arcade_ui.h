@@ -133,8 +133,11 @@ typedef struct ArcadeUiView {
     uint32_t clear_points;
     bool fell;                /* Hopping: fell before clearing the course */
     uint8_t casino;           /* ArcadeUiCasino */
-    uint32_t bet;
-    uint32_t payout;          /* winnings added to the score; 0 on a loss */
+    uint32_t bet;             /* the stake of each hand */
+    uint32_t payout;          /* this hand's winnings, added to the score; 0 on a loss */
+    uint8_t hands;            /* casino: 1 (all on one hand) or 3 (split); 0 reads as 1 */
+    uint8_t hand;             /* casino: the hand just played, from 1 */
+    uint32_t bonus_total;     /* casino: winnings of the hands so far, this one included */
 
     /* Name entry and the tables */
     const ArcadeNameEntry *name;

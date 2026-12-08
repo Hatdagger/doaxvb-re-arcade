@@ -306,20 +306,37 @@ static void after_clear(void)
         view.seconds_total = 0u;
     } else if (arcade_bonus_after_round(run_length(), run.round) == ARCADE_BONUS_CASINO) {
         view.casino = (uint8_t)(next_random() % 2u);
-        view.bet = arcade_ui_bet_step(0u, 1, run.score);
+        view.cursor = 0u;
+        view.hands = 0u;
+        view.hand = 0u;
+        view.bonus_total = 0u;
         go(ARCADE_UI_BONUS_BET, BET_SECONDS);
     } else {
         start_round();
     }
 }
 
+/* Plays the next hand. Blackjack pays even money, roulette's red or black
+   too; about 45%. The stake was fixed when the hands were chosen. */
+static void play_hand(void)
+{
+    ++view.hand;
+    view.payout = next_random() % 100u < 45u ? view.bet : 0u;
+    view.bonus_total += view.payout;
+    run.score += view.payout;
+    go(ARCADE_UI_BONUS_PAYOUT, 4u);
+    view.seconds_total = 0u;
+}
+
+/* The choice is made: the whole score on one hand, or a third on each of
+   three. */
 static void settle_bet(void)
 {
-    /* Blackjack pays even money, roulette's red or black too; about 45%. */
-    view.payout = next_random() % 100u < 45u ? view.bet : 0u;
-    run.score += view.payout;
-    go(ARCADE_UI_BONUS_PAYOUT, 5u);
-    view.seconds_total = 0u;
+    view.hands = view.cursor == 0u ? 1u : 3u;
+    view.bet = run.score / view.hands;
+    view.hand = 0u;
+    view.bonus_total = 0u;
+    play_hand();
 }
 
 /* The attract loop: a movie with nothing over it, then over the island
@@ -478,12 +495,15 @@ static void step(void)
         if (clock_out() || (view.frame > 120u && press(PAD_A))) start_round();
         break;
     case ARCADE_UI_BONUS_BET:
-        if (press(PAD_UP)) view.bet = arcade_ui_bet_step(view.bet, 1, run.score);
-        if (press(PAD_DOWN)) view.bet = arcade_ui_bet_step(view.bet, -1, run.score);
-        if (press(PAD_A) || clock_out()) settle_bet();
+        if (press(PAD_LEFT)) view.cursor = 0u;
+        if (press(PAD_RIGHT)) view.cursor = 1u;
+        if (press(PAD_A) || press(PAD_START) || clock_out()) settle_bet();
         break;
     case ARCADE_UI_BONUS_PAYOUT:
-        if (clock_out() || (view.frame > 90u && press(PAD_A))) start_round();
+        if (clock_out() || (view.frame > 90u && press(PAD_A))) {
+            if (view.hand < view.hands) play_hand();
+            else start_round();
+        }
         break;
     case ARCADE_UI_NAME_ENTRY:
         if (press(PAD_UP)) arcade_name_input(&run.name, ARCADE_NAME_UP);
