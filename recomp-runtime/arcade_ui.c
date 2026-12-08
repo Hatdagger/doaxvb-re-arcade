@@ -329,12 +329,17 @@ static void draw_unlocks(RecompCanvas *c, const ArcadeUiView *v)
     const float x = 40.0f, y = 70.0f, w = 560.0f, h = 350.0f;
 
     /* The suits she can wear, in item order. */
+    /* The suits she owns first, then the ones still locked, each in item order. */
     uint16_t suits[ARCADE_SUIT_END];
     unsigned total = 0u, owned = 0u;
-    for (uint16_t id = 1u; id < ARCADE_SUIT_END; ++id) {
-        if (v->catalog == NULL || (v->catalog->wear[id] & (1u << girl)) == 0u) continue;
-        suits[total++] = id;
-        if (v->wardrobe != NULL && (v->wardrobe->owned[id] & (1u << girl)) != 0u) ++owned;
+    for (int pass = 0; pass < 2; ++pass) {
+        for (uint16_t id = 1u; id < ARCADE_SUIT_END; ++id) {
+            if (v->catalog == NULL || (v->catalog->wear[id] & (1u << girl)) == 0u) continue;
+            const bool has = v->wardrobe != NULL && (v->wardrobe->owned[id] & (1u << girl)) != 0u;
+            if (has != (pass == 0)) continue;
+            suits[total++] = id;
+            if (has) ++owned;
+        }
     }
 
     portrait(c, girl, x + 8.0f, 14.0f, 48.0f);
@@ -348,15 +353,18 @@ static void draw_unlocks(RecompCanvas *c, const ArcadeUiView *v)
     heading(c, x + w - 8.0f, 22.0f, 28.0f, RECOMP_CANVAS_RIGHT, with_alpha(GOLD, in), line.text);
 
     panel(c, x, y, w, h, in);
-    /* Six tiles a row, scrolling up slowly, then holding at the end. */
-    const unsigned columns = 6u;
-    const float tile_w = 82.0f, tile_h = 74.0f, gap = 8.0f;
+    /* Eight tiles a row, scrolling up after a pause so the whole grid,
+       several hundred suits included, passes in about ten seconds. */
+    const unsigned columns = 8u;
+    const float tile_w = 60.0f, tile_h = 62.0f, gap = 6.0f;
     const float grid_x = x + (w - ((float)columns * tile_w + (float)(columns - 1u) * gap)) * 0.5f;
     const unsigned rows = (total + columns - 1u) / columns;
     const float content = (float)rows * (tile_h + gap) - gap, view = h - 24.0f;
     float scroll = 0.0f;
     if (content > view) {
-        const float t = v->frame > 90u ? (float)(v->frame - 90u) * 0.35f : 0.0f;
+        float speed = (content - view) / 540.0f;
+        if (speed < 0.35f) speed = 0.35f;
+        const float t = v->frame > 90u ? (float)(v->frame - 90u) * speed : 0.0f;
         scroll = t < content - view ? t : content - view;
     }
     recomp_canvas_clip(c, x + 4.0f, y + 12.0f, w - 8.0f, view);
@@ -369,15 +377,15 @@ static void draw_unlocks(RecompCanvas *c, const ArcadeUiView *v)
         recomp_canvas_fill(c, tx, ty, tile_w, tile_h, 9.0f, with_alpha(has ? 0xFFFFFFFFu : 0x80C3D3E0u, in),
             with_alpha(has ? 0xFFE3F6FCu : 0x80A9BCCBu, in));
         if (has) {
-            recomp_canvas_sprite(c, RECOMP_CANVAS_SPRITE_SUIT, id, tx + 17.0f, ty + 5.0f, 48.0f, 48.0f,
+            recomp_canvas_sprite(c, RECOMP_CANVAS_SPRITE_SUIT, id, tx + 11.0f, ty + 4.0f, 38.0f, 38.0f,
                 with_alpha(0xFF000000u | ((uint32_t)id * 2654435761u >> 8), in), NULL);
         } else {
-            recomp_canvas_sprite(c, RECOMP_CANVAS_SPRITE_LOCKED, id, tx + 17.0f, ty + 5.0f, 48.0f, 48.0f,
+            recomp_canvas_sprite(c, RECOMP_CANVAS_SPRITE_LOCKED, id, tx + 11.0f, ty + 4.0f, 38.0f, 38.0f,
                 with_alpha(0xFF8899AAu, in), "?");
         }
         line_clear(&line);
         put_plain(put(&line, "No."), id);
-        ink(c, tx + tile_w * 0.5f, ty + 56.0f, 12.0f, RECOMP_CANVAS_CENTER, with_alpha(has ? INK : 0xFF6A7C8Cu, in),
+        ink(c, tx + tile_w * 0.5f, ty + 45.0f, 11.0f, RECOMP_CANVAS_CENTER, with_alpha(has ? INK : 0xFF6A7C8Cu, in),
             line.text);
     }
     recomp_canvas_clip_end(c);
