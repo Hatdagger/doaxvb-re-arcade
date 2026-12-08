@@ -221,6 +221,52 @@ are swizzled A8, panel pieces P8) and the XBE's sprite table `0x3177A0` and
 Latin-1 character map `0x31E578` give each glyph's rectangle. Nothing
 draws with it yet.
 
+## Courts by time of day
+
+Court table at 0x2A7A40 (stage byte first, then 0, a text id 0x1CF-0x1D8, another id).
+
+| Court | Place | Time | Stage |
+| --- | --- | --- | --- |
+| 0 | Zack Island beach | morning (unverified) | 39 |
+| 1 | Zack Island beach | afternoon | 4 |
+| 2 | Zack Island beach | evening | 5 |
+| 3 | Private Beach (rock arch) | morning (unverified) | 40 |
+| 4 | Private Beach (rock arch) | afternoon | 6 |
+| 5 | Private Beach (rock arch) | evening | 7 |
+| 6 | Jungle | morning (unverified) | 41 |
+| 7 | Jungle | afternoon | 8 |
+| 8 | Jungle | evening | 9 |
+| 9 | Bass Island (probably) | afternoon only | 11 |
+
+`court_for_round()` uses {0,3,6} for rounds 1-3, {1,4,7,9} for rounds 4-6
+and {2,5} for rounds 7-8 (no jungle in the evening), never the same court
+twice in a row. Stages 39-41 are called "dusk" by the model viewer; they
+are read as morning because 5/7/9 are the known evening stages.
+
+## Vacation match: what is known
+
+- Girl records 0x9D85DE, 0xFE per girl: +0xEE map location, +0xEF partner
+  girl index (0xFE none). A beach has a waiting pair when two non-team girls
+  share a location. 0xC45B0(out, location) lists them (count 0x9D62E1,
+  girls from 0x9D62E3), leaving out the player (0x9D9939 via 0xEF330) and
+  her partner.
+- Map leave handler 0xD1410: beach when descriptor +2 is 2 or 7; picks the
+  talker, then pushes talk-wait state 0xEF880 via 0xEF410 onto 0x9D9DBC
+  (count 0x9D9DE0); the wait ends on 0x5C6214==5 or 0x5C6203<0xFF. Where
+  teams are written after the answer is still open.
+- Place 11 enter 0xCD5D0 writes 0x4D6FF0=0 and TEAM_HUMAN=1, then calls
+  0xEE0C0, 0xA1C80, 0x99160: the four slots at 0x4D6FF0 (0xBC each) must
+  hold the teams before goto(11). Candidate recipe (untested): fill the slots
+  as cast_round does, set COURT_CHOICE 0x9DADD9 and 0x4D6FC0=1, goto(11).
+- Per-play bonus 0x9BD00 (slot al, amount edx) pays only with 0x4D6FC0==1,
+  a person on the team and in the slot; adds to 0x5D89CC+team*8. Vacation
+  shows a floating "+N" via 0x8A1B0, one popup per team at
+  0x5C5310+team*0x3C (+0 shown, +2 points, +8 world position from
+  0x4D6710+slot*0x200, +0x28 text).
+- Results wait 0x5D89C4: writing 0 closes the results. Likely the hook for
+  the 15 s auto-close of the vacation's post-match screens.
+- Open: partner mood/affinity bytes, the post-match vacation screens.
+
 ## Open work
 
 - The ending movie: call `0xB4EA0` with eax = 8 and check that it returns
