@@ -123,6 +123,47 @@ from 0 to 3, and the step at `0x9DAA50` runs 0 (girl), 1 (swimsuit), 2
 (attitude, CPU girls only), then 4 for the court. Arcade mode hands the
 pad to the player while the count is below 2.
 
+## Overlay screens
+
+Arcade mode's own screens are overlays drawn while the game runs behind
+them. `recomp-runtime/arcade_ui.c` turns a plain view of the arcade's state
+(`ArcadeUiView`) into an overlay canvas (`overlay_canvas.h`): rounded
+panels, gradients, outlined text, arcs, arrows, clips and sprite slots in
+the overlay's 640 x 480 space. It reads no guest memory. The adapter
+publishes the canvas each frame with `recomp_overlay_canvas_publish()`, and
+the presenter's ImGui drawer (`overlay_imgui_panel.cpp`) draws it on the
+window after the game's frame, so the game never reads it back.
+
+| Screen | Behind it | Layout |
+| --- | --- | --- |
+| Title | island fly-around (scene 4) | coin prompt ribbon, best score, credits; no press-start text without a credit |
+| High scores | island, dimmed | full panel: rank, name, player & partner, rounds, score |
+| Unlock grid | island, dimmed | one girl a page, her suits in a scrolling grid, owned / total |
+| Pick girl, pick partner | airplane window (place 0) | step badge, timer, row of eight cards, the girl's name large |
+| Round intro, match tag | court | ROUND n / FINAL ROUND, points to win, opponents, round pips |
+| Round clear | court | prize and score counting up, new swimsuit card |
+| Continue | court, dimmed | countdown ring, INSERT COIN / PUSH START |
+| Hopping bonus | pool (place 16) | Nice Points, Clear Points (none after a fall), bonus, score |
+| Casino bet, payout | casino (place 8) | bet capped at the score; a loss costs nothing |
+| Name entry, game over | beach after the ending | rank, score, three letter boxes; the girl stays visible in the middle |
+| Operator | none | coins per credit, free play, continue time, suits per round, resets, bookkeeping |
+
+No screen offers quit or back-out. Portraits and swimsuit icons are sprite
+slots: until their textures are mapped from the user's disc, the painter
+draws a coloured disc or tile. The canvas text uses a system font
+(`RECOMP_OVERLAY_FONT`, `RECOMP_OVERLAY_FONT_DISPLAY` override it) until
+the game's own font texture is mapped; nothing from the game is shipped.
+
+### Browser preview
+
+`tools/arcade-ui-preview/build.sh [out.html]` compiles `arcade_ui.c`,
+`arcade_model.c` and `overlay_canvas.c` to WebAssembly (clang with the
+wasm32 target and wasm-ld) and embeds them in one HTML file. The page runs
+a whole arcade run with made-up match results through the real model and
+paints each frame's canvas over a sketch of the scene that would be behind
+it. Keyboard: arrows, Z X C V for A B X Y, Enter START, Shift SELECT, 5
+coin. The output is a build product: do not commit it.
+
 ## Open work
 
 - The ending movie: call `0xB4EA0` with eax = 8 and check that it returns
@@ -130,3 +171,8 @@ pad to the player while the count is below 2.
 - Whether slots 2 and 3 accept human input, which co-op needs.
 - Whether the attitude byte at choice record `+9` changes how the CPU
   plays, and where the match reads it.
+- Map the game's menu font and window-frame textures, and the portrait and
+  swimsuit icon textures, and draw the overlay's sprite slots and text with
+  them.
+- Drive `arcade_ui_draw()` from the adapter in place of the plain text
+  overlay, screen by screen as the vacation-backbone flow lands.

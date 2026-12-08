@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arcade overlay preview</title>
+<meta name="claude:search" content="A playable preview of arcade-mode overlay menus for a beach volleyball game cabinet: title, high scores, swimsuit unlock grid, team picker, round banners, continue countdown, bonus stages and name entry. Insert a coin, press start and play through a run with the keyboard or on-screen cabinet buttons. Drawn over sketched stand-ins of the game scenes, inside a dark arcade-cabinet frame.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: playful arcade, but a working tool: the screen is the star.
+   IDEA: an arcade cabinet: bezel around the monitor, control panel below.
+   PICTURE: the live 16:9 overlay preview, drawn by the runtime's own C code.
+   COLOUR and TYPE: deep lagoon cabinet, coral buttons, white; M PLUS Rounded + Nunito.
+   LAYOUT: title, monitor, control deck, then jump list and notes. */
+:root{color-scheme:dark;--bg:#04222b;--cab:#073440;--edge:#0d5566;--ink:#eaf7fb;--soft:#9cc7d3;--coral:#ff5c8a;--gold:#ffc933;--aqua:#22b4e6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(120% 80% at 50% 0,#0a4252 0,var(--bg) 60%);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+.band{padding:clamp(18px,3vw,40px) max(4vw,14px);max-width:1240px;margin:0 auto}
+h1{font:800 clamp(28px,4vw,44px)/1.05 "M PLUS Rounded 1c",sans-serif;margin:0 0 6px;text-wrap:balance}
+.lede{color:var(--soft);margin:0;max-width:70ch}
+.cab{background:linear-gradient(#0b4656,var(--cab));border:2px solid var(--edge);border-radius:22px;padding:clamp(10px,2vw,22px);box-shadow:0 30px 60px #0008,inset 0 1px 0 #ffffff22}
+.monitor{position:relative;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;box-shadow:inset 0 0 0 3px #000,0 0 0 6px #021a21}
+.monitor canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.scene{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:10px 4px 0;color:var(--soft);font-size:14px}
+.scene b{color:var(--ink)}
+.deck{display:grid;grid-template-columns:auto 1fr auto;gap:18px;align-items:center;margin-top:16px;padding:16px;border-radius:16px;background:#052a34;border:1px solid var(--edge)}
+.stick{display:grid;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,46px);gap:4px}
+.btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.sys{display:flex;flex-direction:column;gap:8px}
+button{font:800 15px Nunito,sans-serif;color:var(--ink);background:#0b4656;border:1px solid var(--edge);border-radius:12px;min-height:44px;min-width:44px;padding:0 14px;cursor:pointer;touch-action:none;user-select:none}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button.round{width:58px;height:58px;border-radius:50%;padding:0;background:radial-gradient(circle at 35% 30%,#ff8fb0,var(--coral) 60%,#c23a63);border:0;box-shadow:0 4px 0 #7d1f3d}
+button.round:active,button.round.on{transform:translateY(3px);box-shadow:0 1px 0 #7d1f3d}
+button.round.blue{background:radial-gradient(circle at 35% 30%,#8fe0ff,var(--aqua) 60%,#0e6f9a);box-shadow:0 4px 0 #0b4060}
+button.coin{background:linear-gradient(#ffe27a,var(--gold));color:#4a3300;border:0}
+button.start{background:#ffffff;color:#063040;border:0}
+.dir{background:#0e5869;font-size:18px}
+.keys{color:var(--soft);font-size:13px;margin:8px 4px 0}
+kbd{font:700 12px Nunito,sans-serif;background:#0b4656;border:1px solid var(--edge);border-radius:6px;padding:1px 6px;color:var(--ink)}
+h2{font:800 22px/1.2 "M PLUS Rounded 1c",sans-serif;margin:0 0 10px}
+.jump{display:flex;flex-wrap:wrap;gap:8px}
+.jump button[aria-pressed=true]{background:var(--coral);border-color:var(--coral)}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px;margin-top:8px}
+.notes p{margin:0 0 10px;color:var(--soft)}
+.notes b{color:var(--ink)}
+.err{color:var(--gold)}
+@media(max-width:600px){.deck{grid-template-columns:1fr;justify-items:center}.sys{flex-direction:row}}
+@media(prefers-reduced-motion:reduce){button.round:active{transform:none}}
+</style>
+</head>
+<body>
+<div class="band">
+  <h1>Arcade overlay menus</h1>
+  <p class="lede">Every screen here is drawn by the runtime's own overlay code, compiled for the browser. Insert a coin, press START and play a run. The backdrops are sketches standing in for the live game scenes that will run behind each overlay.</p>
+</div>
+<div class="band" style="padding-top:0">
+  <div class="cab">
+    <div class="monitor"><canvas id="screen" width="1280" height="720" aria-label="Arcade overlay preview screen"></canvas></div>
+    <div class="scene"><span>Behind this overlay: <b id="scene">the island fly-around</b></span><span id="status">Loading…</span></div>
+    <div class="deck">
+      <div class="stick" aria-label="Stick">
+        <span></span><button class="dir" data-pad="1" aria-label="Up">▲</button><span></span>
+        <button class="dir" data-pad="4" aria-label="Left">◀</button><span></span><button class="dir" data-pad="8" aria-label="Right">▶</button>
+        <span></span><button class="dir" data-pad="2" aria-label="Down">▼</button><span></span>
+      </div>
+      <div class="btns">
+        <button class="round" data-pad="16" aria-label="Button A">A</button>
+        <button class="round blue" data-pad="32" aria-label="Button B">B</button>
+        <button class="round blue" data-pad="64" aria-label="Button X">X</button>
+        <button class="round blue" data-pad="128" aria-label="Button Y">Y</button>
+      </div>
+      <div class="sys">
+        <button class="coin" data-pad="1024">Insert coin</button>
+        <button class="start" data-pad="256">START</button>
+        <button data-pad="512">SELECT</button>
+      </div>
+    </div>
+    <p class="keys">Keyboard: <kbd>←↑→↓</kbd> stick, <kbd>Z</kbd> A, <kbd>X</kbd> B, <kbd>C</kbd> X, <kbd>V</kbd> Y, <kbd>Enter</kbd> START, <kbd>Shift</kbd> SELECT, <kbd>5</kbd> coin. In a match, A wins it and B loses it. Hold SELECT on the attract screens for the operator settings.</p>
+  </div>
+</div>
+<div class="band" style="padding-top:0">
+  <h2>Jump to a screen</h2>
+  <div class="jump" id="jump"></div>
+</div>
+<div class="band" style="padding-top:0">
+  <div class="notes">
+    <div><h2>What is real</h2><p><b>Layouts, timing, animation and rules</b> come from <code>arcade_ui.c</code> and <code>arcade_model.c</code>, the same files the game build uses. The run here is the real model: coins, credits, continues, suit awards, name entry and the high score table.</p></div>
+    <div><h2>What is a stand-in</h2><p><b>Backdrops, fonts, portraits and swimsuit icons.</b> In the game the live scene runs behind, and the portraits, suit icons and lettering will come from your own disc once their textures are mapped. Match results, bonus scores and the suit list are made up here.</p></div>
+    <div><h2>Rules shown</h2><p>Bonus after rounds 4 (Hopping: a fall keeps Nice Points, no Clear Points) and 6 (blackjack or roulette, bet capped by your score, a loss costs nothing). No quit or back-out options anywhere.</p></div>
+  </div>
+</div>
+<script>
+{
+const WASM = "@@WASM_BASE64@@";
+const SCREENS = [[1,"Title"],[2,"High scores"],[3,"Unlock grid"],[4,"Pick girl"],[5,"Pick partner"],[6,"Round intro"],[7,"Match tag"],[8,"Round clear"],[9,"Continue"],[10,"Hopping bonus"],[11,"Casino bet"],[13,"Name entry"],[15,"Operator"]];
+const SCENES = ["no game scene (operator menu)","the island fly-around","the airplane window (vacation girl select)","the volleyball court","the pool (Hopping Game)","the casino","the beach after the ending"];
+const cv = document.getElementById("screen"), g = cv.getContext("2d");
+const W = cv.width, H = cv.height, S = H / 480, OX = (W - 640 * S) / 2;
+const status = document.getElementById("status"), sceneEl = document.getElementById("scene");
+const jump = document.getElementById("jump");
+jump.innerHTML = SCREENS.map(([id, n]) => `<button data-screen="${id}" aria-pressed="false">${n}</button>`).join("");
+
+let ex, mem, held = 0, touch = 0, t0 = performance.now(), frames = 0;
+const KEYS = {ArrowUp:1,ArrowDown:2,ArrowLeft:4,ArrowRight:8,KeyZ:16,KeyX:32,KeyC:64,KeyV:128,Enter:256,ShiftLeft:512,ShiftRight:512,Digit5:1024,Numpad5:1024};
+addEventListener("keydown", e => { if (KEYS[e.code]) { held |= KEYS[e.code]; e.preventDefault(); } });
+addEventListener("keyup", e => { if (KEYS[e.code]) { held &= ~KEYS[e.code]; e.preventDefault(); } });
+addEventListener("blur", () => { held = 0; });
+for (const b of document.querySelectorAll("[data-pad]")) {
+  const bit = +b.dataset.pad;
+  const on = e => { e.preventDefault(); touch |= bit; b.classList.add("on"); };
+  const off = () => { touch &= ~bit; b.classList.remove("on"); };
+  b.addEventListener("pointerdown", on); b.addEventListener("pointerup", off);
+  b.addEventListener("pointerleave", off); b.addEventListener("pointercancel", off);
+}
+jump.addEventListener("click", e => { const b = e.target.closest("button"); if (b && ex) ex.preview_jump(+b.dataset.screen); });
+
+const rgba = c => `rgba(${c >>> 16 & 255},${c >>> 8 & 255},${c & 255},${((c >>> 24) / 255).toFixed(3)})`;
+const X = x => OX + x * S, Y = y => y * S;
+const FONT = ["Nunito, sans-serif", "'M PLUS Rounded 1c', sans-serif"];
+
+function cstr(ptr) {
+  const b = new Uint8Array(mem.buffer, ptr); let n = 0; while (b[n]) n++;
+  return new TextDecoder().decode(b.subarray(0, n));
+}
+
+function rr(x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2))); }
+
+function sprite(kind, index, x, y, w, h, c, label) {
+  const cx = x + w / 2, cy = y + h / 2, r = Math.min(w, h) / 2;
+  if (kind === 1) {               // swimsuit icon stand-in
+    rr(x, y, w, h, w * 0.18); g.fillStyle = "rgba(255,255,255,.55)"; g.fill();
+    g.fillStyle = rgba(c);
+    g.beginPath(); g.moveTo(cx - r * .62, cy - r * .5); g.lineTo(cx - r * .08, cy - r * .5); g.lineTo(cx - r * .3, cy - r * .02); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(cx + r * .08, cy - r * .5); g.lineTo(cx + r * .62, cy - r * .5); g.lineTo(cx + r * .3, cy - r * .02); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(cx - r * .6, cy + r * .12); g.lineTo(cx + r * .6, cy + r * .12); g.lineTo(cx, cy + r * .66); g.closePath(); g.fill();
+    return;
+  }
+  const gr = g.createRadialGradient(cx - r * .3, cy - r * .35, r * .1, cx, cy, r);
+  gr.addColorStop(0, "rgba(255,255,255,.9)"); gr.addColorStop(.35, rgba(c)); gr.addColorStop(1, rgba((c & 0xff000000) | ((c & 0xfefefe) >>> 1)));
+  g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fillStyle = gr; g.fill();
+  g.lineWidth = Math.max(1, r * .08); g.strokeStyle = "rgba(255,255,255,.85)"; g.stroke();
+  if (label) {
+    g.font = `800 ${r * 1.05}px ${FONT[1]}`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillStyle = "#fff"; g.fillText(label, cx, cy + r * .06);
+  }
+}
+
+function paint() {
+  const n = ex.canvas_count(), base = ex.canvas_items(), size = ex.canvas_item_size(), text = ex.canvas_text();
+  const dv = new DataView(mem.buffer);
+  let clips = 0;
+  for (let i = 0; i < n; i++) {
+    const p = base + i * size;
+    const kind = dv.getUint8(p), align = dv.getUint8(p + 1), font = dv.getUint8(p + 2), flags = dv.getUint8(p + 3);
+    const to = dv.getUint16(p + 4, true), spr = dv.getUint16(p + 6, true), idx = dv.getUint16(p + 8, true);
+    const f = k => dv.getFloat32(p + 12 + k * 4, true);
+    const x = f(0), y = f(1), w = f(2), h = f(3), sz = f(4), sw = f(5);
+    const c = dv.getUint32(p + 36, true), c2 = dv.getUint32(p + 40, true);
+    const str = to === 0xffff ? "" : cstr(text + to);
+    if (kind === 0) {
+      const px = flags & 1 ? 0 : X(x), pw = flags & 1 ? W : w * S;
+      const gr = g.createLinearGradient(0, Y(y), 0, Y(y + h)); gr.addColorStop(0, rgba(c)); gr.addColorStop(1, rgba(c2));
+      g.fillStyle = gr; if (sz > 0) { rr(px, Y(y), pw, h * S, sz * S); g.fill(); } else g.fillRect(px, Y(y), pw, h * S);
+    } else if (kind === 1) {
+      rr(X(x), Y(y), w * S, h * S, sz * S); g.lineWidth = sw * S; g.strokeStyle = rgba(c); g.stroke();
+    } else if (kind === 2) {
+      g.font = `${font ? "italic 800" : "800"} ${sz * S}px ${FONT[font] || FONT[0]}`;
+      g.textAlign = ["left", "center", "right"][align] || "left"; g.textBaseline = "top";
+      if (c2 >>> 24) { g.lineJoin = "round"; g.lineWidth = Math.max(2, sz * S * .2); g.strokeStyle = rgba(c2); g.strokeText(str, X(x), Y(y)); }
+      g.fillStyle = rgba(c); g.fillText(str, X(x), Y(y));
+    } else if (kind === 3) {
+      const a0 = -Math.PI / 2, a1 = a0 + Math.PI * 2 * Math.min(1, Math.max(0, sw));
+      g.beginPath();
+      if (sz > 0) { g.arc(X(x), Y(y), Math.max(0, w - sz / 2) * S, a0, a1); g.lineWidth = sz * S; g.lineCap = "round"; g.strokeStyle = rgba(c); g.stroke(); }
+      else { if (sw < 1) g.moveTo(X(x), Y(y)); g.arc(X(x), Y(y), w * S, a0, a1); g.closePath(); g.fillStyle = rgba(c); g.fill(); }
+    } else if (kind === 4) {
+      const l = X(x), t = Y(y), r = X(x + w), b = Y(y + h); g.beginPath();
+      if (align === 3) { g.moveTo((l + r) / 2, t); g.lineTo(r, b); g.lineTo(l, b); }
+      else if (align === 4) { g.moveTo(l, t); g.lineTo(r, t); g.lineTo((l + r) / 2, b); }
+      else if (align === 0) { g.moveTo(r, t); g.lineTo(r, b); g.lineTo(l, (t + b) / 2); }
+      else { g.moveTo(l, t); g.lineTo(r, (t + b) / 2); g.lineTo(l, b); }
+      g.closePath(); g.fillStyle = rgba(c); g.fill();
+    } else if (kind === 5) {
+      if (w > 0) { g.save(); clips++; g.beginPath(); g.rect(X(x), Y(y), w * S, h * S); g.clip(); }
+      else if (clips) { g.restore(); clips--; }
+    } else if (kind === 6) {
+      sprite(spr, idx, X(x), Y(y), w * S, h * S, c, str);
+    }
+  }
+  while (clips--) g.restore();
+}
+
+/* ---- Sketches of the scenes behind ---- */
+const lin = (y0, y1, stops) => { const gr = g.createLinearGradient(0, y0, 0, y1); stops.forEach((s, i) => gr.addColorStop(i / (stops.length - 1), s)); return gr; };
+function sea(top, t, deep) {
+  g.fillStyle = lin(top, H, ["#7fd6ee", deep]); g.fillRect(0, top, W, H - top);
+  g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 2;
+  for (let i = 0; i < 26; i++) { const yy = top + 8 + (i * i * 1.3) % (H - top); const xx = (i * 211 + t * 30 * (1 + i % 3)) % (W + 200) - 100; g.beginPath(); g.moveTo(xx, yy); g.lineTo(xx + 40 + i % 5 * 12, yy); g.stroke(); }
+}
+function palm(x, y, s) {
+  g.strokeStyle = "#2b4a2a"; g.lineWidth = 6 * s; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 14 * s, y - 50 * s, x + 6 * s, y - 100 * s); g.stroke();
+  g.fillStyle = "#2f6b3a";
+  for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; g.beginPath(); g.ellipse(x + 6 * s + Math.cos(a) * 26 * s, y - 100 * s + Math.sin(a) * 10 * s, 30 * s, 7 * s, a, 0, Math.PI * 2); g.fill(); }
+}
+function scene(id, t) {
+  if (id === 0) { g.fillStyle = "#06141c"; g.fillRect(0, 0, W, H); return; }
+  if (id === 1) {
+    g.fillStyle = lin(0, H * .55, ["#2a8fd8", "#bfe9fb"]); g.fillRect(0, 0, W, H);
+    g.fillStyle = "rgba(255,248,220,.9)"; g.beginPath(); g.arc(W * .8, H * .18, 46, 0, 7); g.fill();
+    sea(H * .55, t, "#0b5f8f");
+    const ix = W * .5 + Math.sin(t * .12) * W * .35, sc = 1 + Math.sin(t * .09) * .25;
+    g.fillStyle = "#e9d7a6"; g.beginPath(); g.ellipse(ix, H * .6, 330 * sc, 42 * sc, 0, 0, 7); g.fill();
+    g.fillStyle = "#3d7b45"; g.beginPath(); g.ellipse(ix + 20, H * .56, 250 * sc, 90 * sc, 0, Math.PI, 0); g.fill();
+    g.fillStyle = "#2c613a"; g.beginPath(); g.ellipse(ix + 90 * sc, H * .55, 120 * sc, 140 * sc, 0, Math.PI, 0); g.fill();
+    palm(ix - 200 * sc, H * .6, sc); palm(ix + 230 * sc, H * .61, sc * .8);
+  } else if (id === 2) {
+    g.fillStyle = lin(0, H, ["#d8dde2", "#9aa4ad"]); g.fillRect(0, 0, W, H);
+    const cx = W / 2, cy = H * .36, rw = 230, rh = 200;
+    g.save(); g.beginPath(); g.ellipse(cx, cy, rw, rh, 0, 0, 7); g.clip();
+    g.fillStyle = lin(cy - rh, cy + rh, ["#4aa8ea", "#cbeefd"]); g.fillRect(cx - rw, cy - rh, rw * 2, rh * 2);
+    g.fillStyle = "rgba(255,255,255,.85)";
+    for (let i = 0; i < 6; i++) { const xx = cx - rw + ((i * 97 + t * 40) % (rw * 2 + 160)) - 80; g.beginPath(); g.ellipse(xx, cy - 60 + i * 26, 70, 16, 0, 0, 7); g.fill(); }
+    g.fillStyle = "#1d7fb4"; g.fillRect(cx - rw, cy + 90, rw * 2, 120);
+    g.fillStyle = "#3d7b45"; g.beginPath(); g.ellipse(cx + 40, cy + 100, 90, 20, 0, Math.PI, 0); g.fill();
+    g.restore();
+    g.lineWidth = 26; g.strokeStyle = "#eef1f3"; g.beginPath(); g.ellipse(cx, cy, rw + 13, rh + 13, 0, 0, 7); g.stroke();
+    g.lineWidth = 3; g.strokeStyle = "#7d8790"; g.beginPath(); g.ellipse(cx, cy, rw + 27, rh + 27, 0, 0, 7); g.stroke();
+  } else if (id === 3) {
+    g.fillStyle = lin(0, H * .38, ["#3d9de0", "#c9effc"]); g.fillRect(0, 0, W, H);
+    sea(H * .38, t, "#1878a8");
+    g.fillStyle = lin(H * .48, H, ["#f3e2b3", "#e2c98c"]); g.beginPath(); g.moveTo(0, H * .52); g.lineTo(W, H * .48); g.lineTo(W, H); g.lineTo(0, H); g.fill();
+    g.strokeStyle = "rgba(255,255,255,.8)"; g.lineWidth = 4; g.beginPath(); g.moveTo(W * .2, H * .95); g.lineTo(W * .33, H * .55); g.lineTo(W * .67, H * .55); g.lineTo(W * .8, H * .95); g.closePath(); g.stroke();
+    g.fillStyle = "#333"; g.fillRect(W * .26, H * .64, 6, 110); g.fillRect(W * .74 - 6, H * .64, 6, 110);
+    g.fillStyle = "rgba(20,20,20,.55)"; g.fillRect(W * .26, H * .64, W * .48, 44);
+    g.strokeStyle = "rgba(255,255,255,.4)"; g.lineWidth = 1; for (let i = 0; i < 40; i++) { g.beginPath(); g.moveTo(W * .26 + i * W * .012, H * .64); g.lineTo(W * .26 + i * W * .012, H * .64 + 44); g.stroke(); }
+    const bob = Math.sin(t * 3) * 4;
+    for (const [px, py, col] of [[.4, .58, "#ff7fae"], [.58, .59, "#ffb04c"], [.38, .86, "#62b4ff"], [.62, .88, "#a486f0"]]) {
+      g.fillStyle = "rgba(0,0,0,.18)"; g.beginPath(); g.ellipse(W * px, H * py + 26, 22, 6, 0, 0, 7); g.fill();
+      g.fillStyle = col; g.beginPath(); g.ellipse(W * px, H * py + bob, 14, 26, 0, 0, 7); g.fill();
+    }
+  } else if (id === 4) {
+    g.fillStyle = lin(0, H * .3, ["#5ab8ec", "#d4f2ff"]); g.fillRect(0, 0, W, H * .3);
+    g.fillStyle = "#f4efe4"; g.fillRect(0, H * .3, W, H * .1);
+    g.fillStyle = lin(H * .4, H, ["#3fc3e6", "#1385b8"]); g.fillRect(0, H * .4, W, H * .6);
+    g.strokeStyle = "rgba(255,255,255,.3)"; g.lineWidth = 3;
+    for (let i = 0; i < 18; i++) { const yy = H * .45 + i * 22, ph = t * 1.5 + i; g.beginPath(); for (let xx = 0; xx <= W; xx += 40) g.lineTo(xx, yy + Math.sin(ph + xx * .02) * 6); g.stroke(); }
+    for (let i = 0; i < 7; i++) { const px = W * (.12 + i * .13), py = H * (.55 + (i % 2) * .12); g.fillStyle = "rgba(0,0,0,.15)"; g.beginPath(); g.ellipse(px, py + 8, 44, 12, 0, 0, 7); g.fill(); g.fillStyle = ["#ff7fae", "#ffd166", "#7ee0a5"][i % 3]; g.beginPath(); g.ellipse(px, py, 44, 12, 0, 0, 7); g.fill(); }
+  } else if (id === 5) {
+    g.fillStyle = "#2a0f18"; g.fillRect(0, 0, W, H);
+    g.fillStyle = lin(H * .25, H, ["#137a4a", "#0a4a2c"]); g.beginPath(); g.ellipse(W / 2, H * 1.05, W * .6, H * .8, 0, Math.PI, 0); g.fill();
+    g.lineWidth = 14; g.strokeStyle = "#c9a04a"; g.stroke();
+    for (let i = 0; i < 5; i++) { const cx = W * (.33 + i * .085), cy = H * .72; g.save(); g.translate(cx, cy); g.rotate((i - 2) * .08); rr(-34, -48, 68, 96, 8); g.fillStyle = "#fff"; g.fill(); g.fillStyle = i % 2 ? "#d0213f" : "#222"; g.font = "800 28px Nunito"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("AKQJ9"[i], 0, 0); g.restore(); }
+    for (let i = 0; i < 12; i++) { g.fillStyle = `rgba(255,220,140,${.15 + .1 * Math.sin(t * 2 + i)})`; g.beginPath(); g.arc(W * (i + .5) / 12, H * .08, 18, 0, 7); g.fill(); }
+  } else if (id === 6) {
+    g.fillStyle = lin(0, H * .5, ["#3a2d6b", "#f08a5a", "#ffd39a"]); g.fillRect(0, 0, W, H);
+    g.fillStyle = "rgba(255,220,150,.95)"; g.beginPath(); g.arc(W * .5, H * .5, 70, Math.PI, 0); g.fill();
+    sea(H * .5, t * .5, "#3b3f7a");
+    g.fillStyle = lin(H * .72, H, ["#e7c18e", "#c99a66"]); g.beginPath(); g.moveTo(0, H * .76); g.quadraticCurveTo(W / 2, H * .7, W, H * .78); g.lineTo(W, H); g.lineTo(0, H); g.fill();
+    const sway = Math.sin(t * .8) * 4;
+    g.fillStyle = "rgba(40,20,40,.8)"; g.beginPath(); g.ellipse(W / 2 + sway, H * .47, 22, 26, 0, 0, 7); g.fill();
+    g.beginPath(); g.moveTo(W / 2 - 34 + sway, H * .53); g.quadraticCurveTo(W / 2 + sway, H * .5, W / 2 + 34 + sway, H * .53); g.lineTo(W / 2 + 26, H * .78); g.lineTo(W / 2 - 26, H * .78); g.fill();
+    palm(W * .12, H * .8, 1.6);
+  }
+}
+
+async function boot() {
+  try {
+    const bytes = Uint8Array.from(atob(WASM), ch => ch.charCodeAt(0));
+    const { instance } = await WebAssembly.instantiate(bytes, {});
+    ex = instance.exports; mem = ex.memory;
+    ex.preview_init();
+    try { await Promise.race([document.fonts.load("800 20px 'M PLUS Rounded 1c'"), new Promise(r => setTimeout(r, 1500))]); await document.fonts.load("800 20px Nunito"); } catch (e) {}
+    status.textContent = "Press 5 or Insert coin, then START";
+    let last = performance.now(), acc = 0, lastScreen = -1;
+    const loop = now => {
+      acc += Math.min(250, now - last); last = now;
+      while (acc >= 1000 / 60) { ex.preview_frame(held | touch); acc -= 1000 / 60; frames++; }
+      const sc = ex.preview_scene(), scr = ex.preview_screen();
+      scene(sc, frames / 60); paint();
+      if (scr !== lastScreen) {
+        lastScreen = scr; sceneEl.textContent = SCENES[sc] || "";
+        for (const b of jump.children) b.setAttribute("aria-pressed", String(+b.dataset.screen === scr));
+      }
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  } catch (e) { status.textContent = "Could not start the preview: " + e.message; status.className = "err"; }
+}
+boot();
+}
+</script>
+</body>
+</html>

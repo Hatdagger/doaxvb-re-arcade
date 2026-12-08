@@ -1,5 +1,6 @@
 #include "overlay_d3d11.h"
 #include "overlay_imgui_panel.h"
+#include "overlay_canvas.h"
 
 #include "imgui.h"
 #include "backends/imgui_impl_dx11.h"
@@ -38,7 +39,7 @@ void recomp_overlay_d3d11_draw(ID3D11Device *device, ID3D11DeviceContext *contex
     const RecompOverlayQuad *screen, uint32_t screen_count)
 {
     if (device == nullptr || context == nullptr || target == nullptr ||
-        width == 0u || height == 0u || (screen_count == 0u && recomp_overlay_empty(text))) {
+        width == 0u || height == 0u || (screen_count == 0u && recomp_overlay_empty(text) && !recomp_overlay_canvas_pending())) {
         return;
     }
     if (!start(device, context, height)) return;

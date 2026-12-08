@@ -1,0 +1,146 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#ifndef DOAXBV_RECOMP_ARCADE_UI_H
+#define DOAXBV_RECOMP_ARCADE_UI_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "arcade_model.h"
+#include "overlay_canvas.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Arcade mode's own screens, drawn as overlays while the game runs behind
+   them: mostly transparent over a live scene (the island fly-around title,
+   the airplane window for team select, the court, the beach after the
+   ending), and full-screen panels only for the data-heavy pages (high
+   scores, the unlock grid, the operator settings).
+
+   arcade_ui_draw() turns a plain view of the arcade's state into an overlay
+   canvas (overlay_canvas.h). It reads no guest memory and keeps no state of
+   its own, so every screen can be drawn by a test or by the browser preview
+   (tools/arcade-ui-preview) exactly as the runtime draws it. Pictures that
+   come from the game's files (portraits, swimsuit icons) are sprite slots;
+   the painter draws a stand-in until they are mapped.
+
+   Builds freestanding: no C library calls. */
+
+typedef enum ArcadeUiScreen {
+    ARCADE_UI_NONE = 0,
+    ARCADE_UI_TITLE,          /* attract: over the island fly-around */
+    ARCADE_UI_HIGH_SCORES,    /* attract: full-screen table */
+    ARCADE_UI_UNLOCKS,        /* attract: one girl's swimsuit grid, scrolling */
+    ARCADE_UI_PICK_GIRL,      /* over the airplane window */
+    ARCADE_UI_PICK_PARTNER,   /* over the airplane window */
+    ARCADE_UI_ROUND_INTRO,    /* over the court before the first serve */
+    ARCADE_UI_MATCH,          /* a small tag during play */
+    ARCADE_UI_ROUND_CLEAR,    /* a won match: prize, score, new swimsuit */
+    ARCADE_UI_CONTINUE,       /* a lost match: insert coin countdown */
+    ARCADE_UI_BONUS_HOPPING,  /* Hopping Game results */
+    ARCADE_UI_BONUS_BET,      /* casino bonus: placing the bet */
+    ARCADE_UI_BONUS_PAYOUT,   /* casino bonus: what the hand paid */
+    ARCADE_UI_NAME_ENTRY,     /* over the beach after the run */
+    ARCADE_UI_GAME_OVER,      /* a run that did not rank */
+    ARCADE_UI_OPERATOR,       /* the cabinet's settings and counters */
+    ARCADE_UI_SCREEN_COUNT
+} ArcadeUiScreen;
+
+typedef enum ArcadeUiCasino {
+    ARCADE_UI_BLACKJACK = 0,
+    ARCADE_UI_ROULETTE = 1,
+} ArcadeUiCasino;
+
+/* Rows of the operator settings, top to bottom. */
+typedef enum ArcadeUiOperatorRow {
+    ARCADE_UI_OP_COINS_PER_CREDIT = 0,
+    ARCADE_UI_OP_FREE_PLAY,
+    ARCADE_UI_OP_CONTINUE_SECONDS,
+    ARCADE_UI_OP_SUITS_PER_ROUND,
+    ARCADE_UI_OP_RESET_SCORES,
+    ARCADE_UI_OP_RESET_UNLOCKS,
+    ARCADE_UI_OP_DONE,
+    ARCADE_UI_OP_ROWS
+} ArcadeUiOperatorRow;
+
+typedef struct ArcadeUiView {
+    ArcadeUiScreen screen;
+    /* Frames since this screen appeared, at 60 a second; drives blinking,
+       slides, count-ups and scrolling. */
+    uint32_t frame;
+
+    /* Cabinet */
+    uint16_t credits;
+    uint8_t coins;            /* towards the next credit */
+    uint8_t coins_per_credit;
+    bool free_play;
+
+    /* The run */
+    uint8_t girl, partner;    /* ARCADE_NO_GIRL when not picked yet */
+    uint8_t opponent[2];
+    uint8_t round;            /* 0-based */
+    uint8_t points_to_win;
+    uint8_t team_score[2];    /* ours, theirs */
+    uint32_t score;           /* the run's score so far */
+    uint32_t prize;           /* the prize just won (ROUND_CLEAR) */
+    uint16_t new_suit;        /* awarded suit, ARCADE_NO_SUIT for none */
+
+    /* Pickers and countdowns */
+    uint8_t cursor;           /* girl under the cursor, or operator row */
+    uint8_t seconds_left;     /* pick timer, continue, name entry */
+    uint8_t seconds_total;
+
+    /* Bonus stages */
+    uint32_t nice_points;
+    uint32_t clear_points;
+    bool fell;                /* Hopping: fell before clearing the course */
+    uint8_t casino;           /* ArcadeUiCasino */
+    uint32_t bet;
+    uint32_t payout;          /* winnings added to the score; 0 on a loss */
+
+    /* Name entry and the tables */
+    const ArcadeNameEntry *name;
+    int rank;                 /* 0-based, -1 when the run did not rank */
+    bool cleared;             /* every round cleared */
+    const ArcadeHighScores *scores;
+    int highlight;            /* table row to highlight, -1 for none */
+
+    /* Unlocks */
+    const ArcadeWardrobe *wardrobe;
+    const ArcadeSuitCatalog *catalog;
+    uint8_t unlock_girl;
+
+    /* Operator */
+    const ArcadeConfig *config;
+    uint32_t total_coins, total_runs, total_clears;
+} ArcadeUiView;
+
+/* A view with nothing picked, no ranking and the default cabinet. */
+void arcade_ui_view_init(ArcadeUiView *view);
+
+/* Draws the view's screen into `canvas`, which it clears first. */
+void arcade_ui_draw(const ArcadeUiView *view, RecompCanvas *canvas);
+
+/* ---- Small input rules the screens share --------------------------------- */
+
+/* Moves a picker cursor along the row of girls by `step` (-1 or +1),
+   wrapping, and skipping `taken` (ARCADE_NO_GIRL for none). */
+uint8_t arcade_ui_pick_move(uint8_t cursor, int step, uint8_t taken);
+
+/* The bet after one push up (+1) or down (-1): steps of a tenth of `max`
+   rounded to 1,000, at least 1,000, kept within 0..max. */
+uint32_t arcade_ui_bet_step(uint32_t bet, int direction, uint32_t max);
+
+/* Girl names in inventory order, for painters and logs. */
+const char *arcade_ui_girl_name(uint8_t girl);
+
+/* Writes `value` with thousands separators; returns the length. `out` holds
+   at least 16 bytes. */
+unsigned arcade_ui_format_number(char *out, uint32_t value);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

@@ -1,5 +1,6 @@
 #include "overlay_text.h"
 #include "overlay_screen.h"
+#include "overlay_canvas.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -121,4 +122,42 @@ uint32_t recomp_overlay_screen_take(RecompOverlayQuad *out, uint32_t capacity)
     memcpy(out, published_quads, count * sizeof out[0]);
     unlock();
     return count;
+}
+
+/* The canvas (overlay_canvas.h) the game side last published. Only the
+   used items and text are copied, so an empty canvas costs next to nothing. */
+static RecompCanvas published_canvas;
+
+static void copy_canvas(RecompCanvas *to, const RecompCanvas *from)
+{
+    const uint32_t count = from->count <= RECOMP_CANVAS_MAX_ITEMS ? from->count : RECOMP_CANVAS_MAX_ITEMS;
+    const uint32_t used = from->text_used <= RECOMP_CANVAS_TEXT_BYTES ? from->text_used : RECOMP_CANVAS_TEXT_BYTES;
+    memcpy(to->item, from->item, count * sizeof from->item[0]);
+    memcpy(to->text, from->text, used);
+    to->count = count;
+    to->text_used = used;
+}
+
+void recomp_overlay_canvas_publish(const RecompCanvas *canvas)
+{
+    if (canvas == NULL) return;
+    lock();
+    copy_canvas(&published_canvas, canvas);
+    unlock();
+}
+
+void recomp_overlay_canvas_take(RecompCanvas *canvas)
+{
+    if (canvas == NULL) return;
+    lock();
+    copy_canvas(canvas, &published_canvas);
+    unlock();
+}
+
+bool recomp_overlay_canvas_pending(void)
+{
+    lock();
+    const bool pending = published_canvas.count != 0u;
+    unlock();
+    return pending;
 }

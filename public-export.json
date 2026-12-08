@@ -96,6 +96,7 @@
     "tools/test_texture_sort.py",
     "tools/run_game.py",
     "tools/drive_game.py",
+    "tools/arcade-ui-preview/**",
     "tools/test_drive_game.py",
     "tools/launcher.ps1",
     "tools/launcher_windows.c",

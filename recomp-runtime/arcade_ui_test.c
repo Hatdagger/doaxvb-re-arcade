@@ -1,0 +1,214 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#include "arcade_ui.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static int failures;
+static RecompCanvas canvas;
+
+static void check(bool condition, const char *what)
+{
+    if (!condition) {
+        fprintf(stderr, "arcade ui test failed: %s\n", what);
+        ++failures;
+    }
+}
+
+/* True when some text item on the canvas reads exactly `wanted`. */
+static bool shows(const char *wanted)
+{
+    for (uint32_t i = 0u; i < canvas.count; ++i) {
+        if (canvas.item[i].kind == RECOMP_CANVAS_TEXT && strcmp(recomp_canvas_text(&canvas, &canvas.item[i]), wanted) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* True when some text item contains `part`. */
+static bool shows_part(const char *part)
+{
+    for (uint32_t i = 0u; i < canvas.count; ++i) {
+        if (canvas.item[i].kind == RECOMP_CANVAS_TEXT && strstr(recomp_canvas_text(&canvas, &canvas.item[i]), part) != NULL) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static unsigned clip_depth_at_end(void)
+{
+    int depth = 0;
+    for (uint32_t i = 0u; i < canvas.count; ++i) {
+        if (canvas.item[i].kind == RECOMP_CANVAS_CLIP) depth += canvas.item[i].w > 0.0f ? 1 : -1;
+        if (depth < 0) return 99u;
+    }
+    return (unsigned)depth;
+}
+
+int main(void)
+{
+    char number[16];
+    arcade_ui_format_number(number, 0u);
+    check(strcmp(number, "0") == 0, "zero formats as 0");
+    arcade_ui_format_number(number, 1840000u);
+    check(strcmp(number, "1,840,000") == 0, "thousands are grouped");
+    arcade_ui_format_number(number, 4294967295u);
+    check(strcmp(number, "4,294,967,295") == 0, "the largest score fits");
+
+    check(arcade_ui_pick_move(1u, 1, 2u) == 3u, "the pick cursor skips the taken girl");
+    check(arcade_ui_pick_move(0u, -1, ARCADE_NO_GIRL) == 7u, "the pick cursor wraps left");
+    check(arcade_ui_pick_move(7u, 1, 0u) == 1u, "the pick cursor wraps right past the taken girl");
+
+    check(arcade_ui_bet_step(0u, 1, 615000u) == 62000u, "a bet step is a tenth of the score, rounded");
+    check(arcade_ui_bet_step(600000u, 1, 615000u) == 615000u, "a bet stops at the score");
+    check(arcade_ui_bet_step(500u, -1, 615000u) == 0u, "a bet stops at zero");
+    check(arcade_ui_bet_step(0u, 1, 3000u) == 1000u, "small scores bet in steps of 1,000");
+    check(arcade_ui_bet_step(0u, 1, 0u) == 0u, "no score, no bet");
+
+    ArcadeConfig config;
+    arcade_config_default(&config);
+    ArcadeHighScores scores;
+    memset(&scores, 0, sizeof scores);
+    ArcadeHighScore best = {"KAS", 1u, 5u, ARCADE_ROUNDS, 1840000u};
+    arcade_high_score_insert(&scores, &best);
+    ArcadeWardrobe wardrobe;
+    ArcadeSuitCatalog catalog;
+    memset(&wardrobe, 0, sizeof wardrobe);
+    memset(&catalog, 0, sizeof catalog);
+    for (unsigned id = 1u; id < 200u; ++id) catalog.wear[id] = 0xFFu;
+    wardrobe.owned[3] = 0x02u;
+    ArcadeNameEntry name;
+    arcade_name_begin(&name);
+
+    ArcadeUiView view;
+    arcade_ui_view_init(&view);
+    view.config = &config;
+    view.scores = &scores;
+    view.wardrobe = &wardrobe;
+    view.catalog = &catalog;
+    view.name = &name;
+    view.girl = 1u;
+    view.partner = 5u;
+    view.opponent[0] = 6u;
+    view.opponent[1] = 7u;
+    view.score = 615000u;
+    view.prize = 70000u;
+    view.new_suit = 3u;
+    view.rank = 2;
+    view.bet = 62000u;
+    view.nice_points = 900u;
+    view.clear_points = 3900u;
+    view.seconds_left = 8u;
+    view.seconds_total = 10u;
+    view.points_to_win = 9u;
+    view.round = 4u;
+
+    /* Every screen, at several moments of its animation, fits the canvas,
+       keeps its clips balanced and stays within sight. */
+    for (int screen = ARCADE_UI_NONE; screen < ARCADE_UI_SCREEN_COUNT; ++screen) {
+        for (uint32_t frame = 0u; frame < 2000u; frame += 97u) {
+            view.screen = (ArcadeUiScreen)screen;
+            view.frame = frame;
+            arcade_ui_draw(&view, &canvas);
+            check(canvas.count < RECOMP_CANVAS_MAX_ITEMS, "a screen fits the canvas");
+            check(canvas.text_used < RECOMP_CANVAS_TEXT_BYTES, "a screen's text fits the canvas");
+            check(clip_depth_at_end() == 0u, "clips are balanced");
+            for (uint32_t i = 0u; i < canvas.count; ++i) {
+                const RecompCanvasItem *it = &canvas.item[i];
+                /* Screens slide in; once settled their text is in sight. */
+                if (it->kind != RECOMP_CANVAS_TEXT || frame < 120u) continue;
+                check(it->y > -60.0f && it->y < 480.0f && it->x > -100.0f && it->x < 740.0f, "text stays on screen");
+            }
+        }
+        check(screen == ARCADE_UI_NONE || canvas.count != 0u, "every screen draws something");
+    }
+
+    /* The attract screens ask for a coin, or START once there is a credit;
+       never a press-start prompt without a credit. */
+    view.screen = ARCADE_UI_TITLE;
+    view.frame = 72u;
+    arcade_ui_draw(&view, &canvas);
+    check(shows("INSERT COIN") && !shows("PUSH START"), "no credit: INSERT COIN");
+    check(shows("CREDIT 0"), "credits are shown");
+    check(shows_part("1,840,000"), "the title shows the best score");
+    view.credits = 2u;
+    arcade_ui_draw(&view, &canvas);
+    check(shows("PUSH START") && !shows("INSERT COIN"), "a credit: PUSH START");
+    view.free_play = true;
+    arcade_ui_draw(&view, &canvas);
+    check(shows("FREE PLAY"), "free play is shown");
+    view.free_play = false;
+    view.credits = 0u;
+
+    view.screen = ARCADE_UI_HIGH_SCORES;
+    view.frame = 600u;
+    arcade_ui_draw(&view, &canvas);
+    check(shows("KAS") && shows("Kasumi & Hitomi") && shows("ALL") && shows("1,840,000"), "a high score row");
+
+    view.screen = ARCADE_UI_UNLOCKS;
+    view.unlock_girl = 1u;
+    arcade_ui_draw(&view, &canvas);
+    check(shows("1 / 199"), "the unlock grid counts her suits");
+
+    view.screen = ARCADE_UI_PICK_PARTNER;
+    view.cursor = 5u;
+    arcade_ui_draw(&view, &canvas);
+    check(shows("CHOOSE YOUR PARTNER") && shows("Hitomi") && shows("YOU"), "the partner pick marks the player's girl");
+
+    view.screen = ARCADE_UI_ROUND_INTRO;
+    view.frame = 60u;
+    arcade_ui_draw(&view, &canvas);
+    check(shows("ROUND 5") && shows("FIRST TO 9 POINTS") && shows("VS  Lisa & Christie"), "the round intro");
+    view.round = ARCADE_ROUNDS - 1u;
+    arcade_ui_draw(&view, &canvas);
+    check(shows("FINAL ROUND"), "the last round is the final round");
+    view.round = 4u;
+
+    view.screen = ARCADE_UI_ROUND_CLEAR;
+    view.frame = 600u;
+    arcade_ui_draw(&view, &canvas);
+    check(shows("+70,000") && shows("615,000") && shows("NEW SWIMSUIT!"), "a round clear counts up to its prize");
+
+    view.screen = ARCADE_UI_CONTINUE;
+    view.frame = 600u;
+    arcade_ui_draw(&view, &canvas);
+    check(shows("CONTINUE?") && shows("8"), "the continue countdown");
+
+    view.screen = ARCADE_UI_BONUS_HOPPING;
+    view.fell = true;
+    arcade_ui_draw(&view, &canvas);
+    check(shows("+900") && shows("FELL IN! NICE POINTS KEPT"), "a fall keeps only the Nice Points");
+    view.fell = false;
+    arcade_ui_draw(&view, &canvas);
+    check(shows("+4,800"), "a cleared course adds the Clear Points");
+
+    view.screen = ARCADE_UI_BONUS_BET;
+    arcade_ui_draw(&view, &canvas);
+    check(shows("62,000") && shows("A LOSS NEVER COSTS YOUR SCORE"), "the bet screen");
+    view.screen = ARCADE_UI_BONUS_PAYOUT;
+    view.payout = 0u;
+    arcade_ui_draw(&view, &canvas);
+    check(shows("YOUR SCORE IS SAFE"), "a lost hand keeps the score");
+
+    view.screen = ARCADE_UI_NAME_ENTRY;
+    view.cleared = true;
+    arcade_ui_draw(&view, &canvas);
+    check(shows("CONGRATULATIONS!") && shows("RANK 3") && shows("A"), "name entry");
+
+    /* What the game side publishes is what the presenter takes. */
+    static RecompCanvas taken;
+    recomp_overlay_canvas_publish(&canvas);
+    check(recomp_overlay_canvas_pending(), "a published canvas is pending");
+    recomp_overlay_canvas_take(&taken);
+    check(taken.count == canvas.count && taken.text_used == canvas.text_used &&
+              memcmp(taken.item, canvas.item, canvas.count * sizeof canvas.item[0]) == 0,
+        "the presenter takes the published canvas");
+    recomp_canvas_clear(&canvas);
+    recomp_overlay_canvas_publish(&canvas);
+    check(!recomp_overlay_canvas_pending(), "an empty canvas is not pending");
+
+    if (failures == 0) printf("arcade ui test passed\n");
+    return failures == 0 ? 0 : 1;
+}

@@ -5,6 +5,7 @@
 #include "d3d_vertex_program.h"
 #include "input_text.h"
 #include "overlay_d3d11.h"
+#include "overlay_canvas.h"
 #include "screenshot.h"
 #include "texture_replacement.h"
 #include "d3d_smooth_normals.h"
@@ -4711,7 +4712,7 @@ RecompD3dPresenterError submitPresent(
         RecompOverlayText overlay;
         recomp_overlay_take(&overlay);
         const uint32_t screen_count = recomp_overlay_screen_take(presenter->overlay_screen, RECOMP_OVERLAY_MAX_QUADS);
-        if (screen_count != 0u || !recomp_overlay_empty(&overlay)) {
+        if (screen_count != 0u || !recomp_overlay_empty(&overlay) || recomp_overlay_canvas_pending()) {
             ID3D11Texture2D *back_buffer = nullptr;
             presenter->swap_chain->GetBuffer(0u, IID_PPV_ARGS(&back_buffer));
             if (back_buffer != nullptr) {

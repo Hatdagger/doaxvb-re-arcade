@@ -1,5 +1,6 @@
 #include "overlay_sdl_gpu.h"
 #include "overlay_imgui_panel.h"
+#include "overlay_canvas.h"
 
 #include "imgui.h"
 #include "backends/imgui_impl_sdlgpu3.h"
@@ -62,7 +63,7 @@ void recomp_overlay_sdl_gpu_draw(SDL_GPUDevice *device, SDL_Window *window,
     const RecompOverlayQuad *screen, uint32_t screen_count)
 {
     if (device == nullptr || window == nullptr || command_buffer == nullptr || target == nullptr ||
-        width == 0u || height == 0u || (screen_count == 0u && recomp_overlay_empty(text))) {
+        width == 0u || height == 0u || (screen_count == 0u && recomp_overlay_empty(text) && !recomp_overlay_canvas_pending())) {
         return;
     }
     if (!start(device, window, height)) return;

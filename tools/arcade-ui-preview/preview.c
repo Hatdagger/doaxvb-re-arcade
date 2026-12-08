@@ -1,0 +1,470 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* A stand-in for the game behind arcade mode's overlays, compiled to
+   WebAssembly so the screens in recomp-runtime/arcade_ui.c can be seen and
+   played in a browser without the game: it runs a whole arcade run with
+   made-up match results and draws each frame with the same arcade_ui_draw()
+   the runtime uses. The page (index.html) paints a sketch of the game scene
+   that would be behind each screen and the canvas over it.
+
+   Nothing here comes from the game: the suit catalogue and the starting
+   high scores are invented. */
+#include "arcade_model.h"
+#include "arcade_ui.h"
+
+#define EXPORT __attribute__((visibility("default")))
+
+void *memset(void *destination, int value, size_t size)
+{
+    unsigned char *d = destination;
+    while (size-- != 0u) *d++ = (unsigned char)value;
+    return destination;
+}
+
+void *memcpy(void *destination, const void *source, size_t size)
+{
+    unsigned char *d = destination;
+    const unsigned char *s = source;
+    while (size-- != 0u) *d++ = *s++;
+    return destination;
+}
+
+void *memmove(void *destination, const void *source, size_t size)
+{
+    unsigned char *d = destination;
+    const unsigned char *s = source;
+    if (d < s) {
+        while (size-- != 0u) *d++ = *s++;
+    } else {
+        while (size-- != 0u) d[size] = s[size];
+    }
+    return destination;
+}
+
+int memcmp(const void *a, const void *b, size_t size)
+{
+    const unsigned char *x = a, *y = b;
+    for (size_t i = 0u; i < size; ++i) {
+        if (x[i] != y[i]) return x[i] < y[i] ? -1 : 1;
+    }
+    return 0;
+}
+
+char *strchr(const char *text, int c)
+{
+    for (;; ++text) {
+        if (*text == (char)c) return (char *)text;
+        if (*text == '\0') return NULL;
+    }
+}
+
+/* Buttons the page sends each frame, as held. */
+enum {
+    PAD_UP = 1, PAD_DOWN = 2, PAD_LEFT = 4, PAD_RIGHT = 8,
+    PAD_A = 16, PAD_B = 32, PAD_X = 64, PAD_Y = 128,
+    PAD_START = 256, PAD_SELECT = 512, PAD_COIN = 1024,
+};
+
+/* The game scene behind each screen, for the page to sketch. */
+enum {
+    SCENE_NONE = 0, SCENE_ISLAND, SCENE_AIRPLANE, SCENE_COURT, SCENE_POOL, SCENE_CASINO, SCENE_BEACH,
+};
+
+enum { FPS = 60, CONTINUE_SECONDS = 10, PICK_SECONDS = 20, NAME_SECONDS = 30, BET_SECONDS = 15 };
+
+static RecompCanvas canvas;
+static ArcadeUiView view;
+static ArcadeConfig config;
+static ArcadeCoins coins;
+static ArcadeRun run;
+static ArcadeProgress progress;
+static ArcadeSuitCatalog catalog;
+static uint32_t held, pressed, random_state = 0x1234567u, now_ms, select_frames;
+static uint32_t timer; /* frames left on the current screen's clock */
+static uint8_t attract_page;
+static bool forced_result, forced_win;
+
+static uint32_t next_random(void)
+{
+    random_state ^= random_state << 13;
+    random_state ^= random_state >> 17;
+    random_state ^= random_state << 5;
+    return random_state;
+}
+
+static void go(ArcadeUiScreen screen, uint32_t seconds)
+{
+    view.screen = screen;
+    view.frame = 0u;
+    timer = seconds * FPS;
+    view.seconds_total = (uint8_t)seconds;
+    view.seconds_left = (uint8_t)seconds;
+}
+
+static void seed_scores(void)
+{
+    static const struct { char name[4]; uint8_t girl, partner, rounds; uint32_t score; } seed[] = {
+        {"KAS", 1, 5, 8, 1840000}, {"ZAC", 6, 7, 8, 1525000}, {"HLN", 2, 4, 7, 1210000},
+        {"TNA", 0, 3, 6, 960000},  {"AYA", 4, 1, 5, 720000},  {"LEI", 3, 0, 4, 515000},
+        {"HIT", 5, 2, 3, 330000}};
+    for (unsigned i = 0u; i < sizeof seed / sizeof seed[0]; ++i) {
+        ArcadeHighScore entry = {{0}, seed[i].girl, seed[i].partner, seed[i].rounds, seed[i].score};
+        for (unsigned k = 0u; k < 4u; ++k) entry.name[k] = seed[i].name[k];
+        arcade_high_score_insert(&progress.scores, &entry);
+    }
+}
+
+/* Invented catalogue: 30 suits every girl can wear, then 6 of each girl's own. */
+static void seed_catalog(void)
+{
+    for (unsigned id = 1u; id <= 30u; ++id) catalog.wear[id] = 0xFFu;
+    for (unsigned g = 0u; g < ARCADE_GIRLS; ++g) {
+        for (unsigned k = 0u; k < 6u; ++k) catalog.wear[31u + g * 6u + k] = (uint8_t)(1u << g);
+    }
+    for (unsigned id = 1u; id < 80u; ++id) {
+        if (catalog.wear[id] != 0u && next_random() % 3u == 0u) progress.wardrobe.owned[id] = catalog.wear[id];
+    }
+}
+
+EXPORT void preview_init(void)
+{
+    arcade_config_default(&config);
+    config.continue_seconds = CONTINUE_SECONDS;
+    arcade_run_reset(&run);
+    seed_catalog();
+    seed_scores();
+    progress.total_coins = 412u;
+    progress.total_runs = 377u;
+    progress.total_clears = 21u;
+    arcade_ui_view_init(&view);
+    go(ARCADE_UI_TITLE, 0u);
+}
+
+/* Fills the parts of the view that mirror the model. */
+static void sync_view(void)
+{
+    view.credits = coins.credits;
+    view.coins = coins.coins;
+    view.coins_per_credit = config.coins_per_credit;
+    view.free_play = config.free_play;
+    view.score = run.score;
+    view.round = run.round;
+    view.girl = run.girl;
+    view.partner = run.partner;
+    view.scores = &progress.scores;
+    view.wardrobe = &progress.wardrobe;
+    view.catalog = &catalog;
+    view.config = &config;
+    view.total_coins = progress.total_coins;
+    view.total_runs = progress.total_runs;
+    view.total_clears = progress.total_clears;
+    view.name = &run.name;
+    view.points_to_win = arcade_run_round(&run, &config)->points_to_win;
+}
+
+static bool press(uint32_t button)
+{
+    return (pressed & button) != 0u;
+}
+
+/* Ticks the screen's clock; true when it ran out. */
+static bool clock_out(void)
+{
+    if (timer == 0u) return false;
+    --timer;
+    view.seconds_left = (uint8_t)((timer + FPS - 1u) / FPS);
+    return timer == 0u;
+}
+
+static void start_round(void)
+{
+    view.opponent[0] = arcade_ui_pick_move((uint8_t)(next_random() % 8u), 1, 0xFFu);
+    do {
+        view.opponent[0] = (uint8_t)(next_random() % 8u);
+    } while (view.opponent[0] == run.girl || view.opponent[0] == run.partner);
+    do {
+        view.opponent[1] = (uint8_t)(next_random() % 8u);
+    } while (view.opponent[1] == run.girl || view.opponent[1] == run.partner || view.opponent[1] == view.opponent[0]);
+    go(ARCADE_UI_ROUND_INTRO, 3u);
+    view.seconds_total = 0u;
+}
+
+static void end_run(void)
+{
+    view.rank = arcade_high_score_rank(&progress.scores, run.score);
+    view.cleared = arcade_run_cleared(&run) >= ARCADE_ROUNDS;
+    if (view.rank >= 0) {
+        arcade_name_begin(&run.name);
+        go(ARCADE_UI_NAME_ENTRY, NAME_SECONDS);
+    } else {
+        go(ARCADE_UI_GAME_OVER, 5u);
+        view.seconds_total = 0u;
+    }
+}
+
+static void match_over(bool won)
+{
+    const uint32_t before = run.score;
+    const uint8_t round = run.round;
+    ArcadeMatchResult result = {won, 0u};
+    if (won) {
+        const uint32_t margin = 1u + next_random() % 6u;
+        result.prize = margin >= 6u ? 150000u : (margin + 3u) * 10000u;
+    }
+    const uint8_t awarded = run.awarded_count;
+    arcade_run_match_over(&run, &config, &result, &progress.wardrobe, &catalog, next_random(), FPS);
+    if (!won) {
+        go(ARCADE_UI_CONTINUE, CONTINUE_SECONDS);
+        return;
+    }
+    view.prize = run.score - before;
+    view.new_suit = run.awarded_count > awarded ? run.awarded[awarded] : ARCADE_NO_SUIT;
+    go(ARCADE_UI_ROUND_CLEAR, 6u);
+    view.seconds_total = 0u;
+    view.round = round;
+}
+
+/* After a round clear: a bonus after rounds 4 and 6, the ending after 8. */
+static void after_clear(void)
+{
+    if (run.state == ARCADE_ENDING) {
+        arcade_run_ending_done(&run, &progress.wardrobe, &catalog);
+        ++progress.total_clears;
+        end_run();
+    } else if (run.round == 4u) {
+        view.fell = next_random() % 3u == 0u;
+        view.nice_points = 800u + next_random() % 30u * 100u;
+        view.clear_points = view.fell ? 0u : 2500u + next_random() % 40u * 100u;
+        run.score += view.nice_points + view.clear_points;
+        go(ARCADE_UI_BONUS_HOPPING, 7u);
+        view.seconds_total = 0u;
+    } else if (run.round == 6u) {
+        view.casino = (uint8_t)(next_random() % 2u);
+        view.bet = arcade_ui_bet_step(0u, 1, run.score);
+        go(ARCADE_UI_BONUS_BET, BET_SECONDS);
+    } else {
+        start_round();
+    }
+}
+
+static void settle_bet(void)
+{
+    /* Blackjack pays even money, roulette's red or black too; about 45%. */
+    view.payout = next_random() % 100u < 45u ? view.bet : 0u;
+    run.score += view.payout;
+    go(ARCADE_UI_BONUS_PAYOUT, 5u);
+    view.seconds_total = 0u;
+}
+
+static void attract_next(void)
+{
+    attract_page = (uint8_t)((attract_page + 1u) % 3u);
+    if (attract_page == 0u) go(ARCADE_UI_TITLE, 0u);
+    if (attract_page == 1u) go(ARCADE_UI_HIGH_SCORES, 0u);
+    if (attract_page == 2u) {
+        go(ARCADE_UI_UNLOCKS, 0u);
+        view.unlock_girl = (uint8_t)((view.unlock_girl + 1u) % ARCADE_GIRLS);
+    }
+    view.highlight = -1;
+}
+
+static void operator_change(int direction)
+{
+    switch (view.cursor) {
+    case ARCADE_UI_OP_COINS_PER_CREDIT: {
+        int value = config.coins_per_credit + direction;
+        config.coins_per_credit = (uint8_t)(value < 1 ? 1 : (value > 9 ? 9 : value));
+        break;
+    }
+    case ARCADE_UI_OP_FREE_PLAY: config.free_play = !config.free_play; break;
+    case ARCADE_UI_OP_CONTINUE_SECONDS: {
+        int value = config.continue_seconds + direction * 5;
+        config.continue_seconds = (uint8_t)(value < 5 ? 5 : (value > 30 ? 30 : value));
+        break;
+    }
+    case ARCADE_UI_OP_SUITS_PER_ROUND: config.suits_per_round = config.suits_per_round == 1u ? 2u : 1u; break;
+    default: break;
+    }
+}
+
+static void step(void)
+{
+    switch (view.screen) {
+    case ARCADE_UI_TITLE:
+    case ARCADE_UI_HIGH_SCORES:
+    case ARCADE_UI_UNLOCKS:
+        if (press(PAD_START) && arcade_run_start(&run, &coins, &config)) {
+            ++progress.total_runs;
+            view.girl = view.partner = ARCADE_NO_GIRL;
+            view.cursor = 1u;
+            go(ARCADE_UI_PICK_GIRL, PICK_SECONDS);
+            break;
+        }
+        if ((held & PAD_SELECT) != 0u) {
+            if (++select_frames == 90u) {
+                view.cursor = 0u;
+                go(ARCADE_UI_OPERATOR, 0u);
+            }
+        } else {
+            select_frames = 0u;
+        }
+        if (view.frame >= (view.screen == ARCADE_UI_UNLOCKS ? 720u : 480u)) attract_next();
+        break;
+    case ARCADE_UI_PICK_GIRL:
+    case ARCADE_UI_PICK_PARTNER: {
+        const bool partner = view.screen == ARCADE_UI_PICK_PARTNER;
+        const uint8_t taken = partner ? run.girl : ARCADE_NO_GIRL;
+        if (press(PAD_LEFT)) view.cursor = arcade_ui_pick_move(view.cursor, -1, taken);
+        if (press(PAD_RIGHT)) view.cursor = arcade_ui_pick_move(view.cursor, 1, taken);
+        if (press(PAD_A) || press(PAD_START) || clock_out()) {
+            if (!partner) {
+                run.girl = view.cursor;
+                view.cursor = arcade_ui_pick_move(view.cursor, 1, run.girl);
+                go(ARCADE_UI_PICK_PARTNER, PICK_SECONDS);
+            } else {
+                arcade_run_team(&run, run.girl, view.cursor);
+                start_round();
+            }
+        }
+        break;
+    }
+    case ARCADE_UI_ROUND_INTRO:
+        if (view.frame >= 170u) {
+            go(ARCADE_UI_MATCH, 6u);
+            view.seconds_total = 0u;
+        }
+        break;
+    case ARCADE_UI_MATCH:
+        /* The real game plays the match; here A wins it, B loses it, and
+           otherwise it ends by itself, won four times in five. */
+        if (press(PAD_A)) match_over(true);
+        else if (press(PAD_B)) match_over(false);
+        else if (clock_out()) match_over(forced_result ? forced_win : next_random() % 5u != 0u);
+        break;
+    case ARCADE_UI_ROUND_CLEAR:
+        if (clock_out() || (view.frame > 60u && press(PAD_A))) after_clear();
+        break;
+    case ARCADE_UI_CONTINUE:
+        arcade_run_continue_frame(&run, &coins, &config, press(PAD_START));
+        view.seconds_left = (uint8_t)((run.continue_frames_left + FPS - 1u) / FPS);
+        view.seconds_total = config.continue_seconds;
+        if (run.state == ARCADE_MATCH) start_round();
+        else if (run.state == ARCADE_NAME_ENTRY) end_run();
+        break;
+    case ARCADE_UI_BONUS_HOPPING:
+        if (clock_out() || (view.frame > 120u && press(PAD_A))) start_round();
+        break;
+    case ARCADE_UI_BONUS_BET:
+        if (press(PAD_UP)) view.bet = arcade_ui_bet_step(view.bet, 1, run.score);
+        if (press(PAD_DOWN)) view.bet = arcade_ui_bet_step(view.bet, -1, run.score);
+        if (press(PAD_A) || clock_out()) settle_bet();
+        break;
+    case ARCADE_UI_BONUS_PAYOUT:
+        if (clock_out() || (view.frame > 90u && press(PAD_A))) start_round();
+        break;
+    case ARCADE_UI_NAME_ENTRY:
+        if (press(PAD_UP)) arcade_name_input(&run.name, ARCADE_NAME_UP);
+        if (press(PAD_DOWN)) arcade_name_input(&run.name, ARCADE_NAME_DOWN);
+        if (press(PAD_A) || press(PAD_START)) arcade_name_input(&run.name, ARCADE_NAME_CONFIRM);
+        if (press(PAD_B)) arcade_name_input(&run.name, ARCADE_NAME_BACK);
+        if (clock_out()) run.name.done = true;
+        if (run.name.done) {
+            const int rank = arcade_run_finish(&run, &progress.scores);
+            attract_page = 1u;
+            go(ARCADE_UI_HIGH_SCORES, 0u);
+            view.highlight = rank;
+        }
+        break;
+    case ARCADE_UI_GAME_OVER:
+        if (clock_out()) {
+            arcade_run_finish(&run, &progress.scores);
+            attract_page = 0u;
+            go(ARCADE_UI_TITLE, 0u);
+        }
+        break;
+    case ARCADE_UI_OPERATOR:
+        if (press(PAD_UP)) view.cursor = (uint8_t)((view.cursor + ARCADE_UI_OP_ROWS - 1u) % ARCADE_UI_OP_ROWS);
+        if (press(PAD_DOWN)) view.cursor = (uint8_t)((view.cursor + 1u) % ARCADE_UI_OP_ROWS);
+        if (press(PAD_LEFT)) operator_change(-1);
+        if (press(PAD_RIGHT)) operator_change(1);
+        if (press(PAD_START) || press(PAD_A)) {
+            if (view.cursor == ARCADE_UI_OP_RESET_SCORES) progress.scores.count = 0u;
+            if (view.cursor == ARCADE_UI_OP_RESET_UNLOCKS) memset(&progress.wardrobe, 0, sizeof progress.wardrobe);
+            if (view.cursor == ARCADE_UI_OP_DONE) {
+                select_frames = 0u;
+                go(ARCADE_UI_TITLE, 0u);
+            }
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+/* One frame at 60 a second with the buttons held now; returns the canvas. */
+EXPORT RecompCanvas *preview_frame(uint32_t buttons)
+{
+    pressed = buttons & ~held;
+    held = buttons;
+    now_ms += 1000u / FPS;
+    if (arcade_coin_sample(&coins, &config, (buttons & PAD_COIN) != 0u, now_ms)) ++progress.total_coins;
+    sync_view();
+    step();
+    sync_view();
+    ++view.frame;
+    arcade_ui_draw(&view, &canvas);
+    return &canvas;
+}
+
+/* Jumps straight to a screen with a plausible run behind it. */
+EXPORT void preview_jump(uint32_t screen)
+{
+    if (run.girl >= ARCADE_GIRLS) {
+        run.girl = 1u;
+        run.partner = 5u;
+    }
+    if (run.score == 0u) run.score = 615000u;
+    if (run.round == 0u) run.round = 4u;
+    forced_result = false;
+    switch (screen) {
+    case ARCADE_UI_PICK_GIRL: view.cursor = 1u; go(ARCADE_UI_PICK_GIRL, PICK_SECONDS); break;
+    case ARCADE_UI_PICK_PARTNER: view.cursor = 5u; go(ARCADE_UI_PICK_PARTNER, PICK_SECONDS); break;
+    case ARCADE_UI_ROUND_INTRO: case ARCADE_UI_MATCH: start_round(); break;
+    case ARCADE_UI_ROUND_CLEAR: run.state = ARCADE_MATCH; match_over(true); break;
+    case ARCADE_UI_CONTINUE: run.state = ARCADE_MATCH; match_over(false); break;
+    case ARCADE_UI_BONUS_HOPPING: run.round = 4u; run.state = ARCADE_MATCH; after_clear(); break;
+    case ARCADE_UI_BONUS_BET: run.round = 6u; run.state = ARCADE_MATCH; after_clear(); break;
+    case ARCADE_UI_NAME_ENTRY:
+        run.state = ARCADE_NAME_ENTRY;
+        run.score = progress.scores.count != 0u ? progress.scores.entry[0].score + 95000u : 615000u;
+        run.round = ARCADE_ROUNDS;
+        end_run();
+        view.cleared = true;
+        break;
+    case ARCADE_UI_OPERATOR: view.cursor = 0u; go(ARCADE_UI_OPERATOR, 0u); break;
+    case ARCADE_UI_UNLOCKS: attract_page = 2u; go(ARCADE_UI_UNLOCKS, 0u); break;
+    case ARCADE_UI_HIGH_SCORES: attract_page = 1u; go(ARCADE_UI_HIGH_SCORES, 0u); view.highlight = -1; break;
+    default: attract_page = 0u; arcade_run_reset(&run); go(ARCADE_UI_TITLE, 0u); break;
+    }
+}
+
+EXPORT uint32_t preview_screen(void) { return view.screen; }
+
+EXPORT uint32_t preview_scene(void)
+{
+    switch (view.screen) {
+    case ARCADE_UI_TITLE: case ARCADE_UI_HIGH_SCORES: case ARCADE_UI_UNLOCKS: return SCENE_ISLAND;
+    case ARCADE_UI_PICK_GIRL: case ARCADE_UI_PICK_PARTNER: return SCENE_AIRPLANE;
+    case ARCADE_UI_ROUND_INTRO: case ARCADE_UI_MATCH: case ARCADE_UI_ROUND_CLEAR: case ARCADE_UI_CONTINUE: return SCENE_COURT;
+    case ARCADE_UI_BONUS_HOPPING: return SCENE_POOL;
+    case ARCADE_UI_BONUS_BET: case ARCADE_UI_BONUS_PAYOUT: return SCENE_CASINO;
+    case ARCADE_UI_NAME_ENTRY: case ARCADE_UI_GAME_OVER: return SCENE_BEACH;
+    default: return SCENE_NONE;
+    }
+}
+
+/* The canvas layout, for the page to read the items out of memory. */
+EXPORT uint32_t canvas_count(void) { return canvas.count; }
+EXPORT const RecompCanvasItem *canvas_items(void) { return canvas.item; }
+EXPORT const char *canvas_text(void) { return canvas.text; }
+EXPORT uint32_t canvas_item_size(void) { return sizeof(RecompCanvasItem); }
+EXPORT uint8_t preview_girl(void) { return run.girl; }
