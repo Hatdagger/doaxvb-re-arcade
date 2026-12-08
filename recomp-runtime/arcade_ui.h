@@ -45,6 +45,11 @@ typedef enum ArcadeUiScreen {
     ARCADE_UI_GAME_OVER,      /* a run that did not rank */
     ARCADE_UI_OPERATOR,       /* the cabinet's settings and counters */
     ARCADE_UI_TRANSITION,     /* black: fades in, then holds over loading */
+    /* attract: How to Play, one lesson per pass of the loop */
+    ARCADE_UI_LESSON_SERVE,   /* the toss and the three serves */
+    ARCADE_UI_LESSON_PASS,    /* receiving and tossing */
+    ARCADE_UI_LESSON_SPIKE,   /* spikes, feints, back attacks, blocks */
+    ARCADE_UI_LESSON_RULES,   /* rally point, serve, win by two, ladder */
     ARCADE_UI_SCREEN_COUNT
 } ArcadeUiScreen;
 
@@ -146,6 +151,12 @@ void arcade_ui_draw(const ArcadeUiView *view, RecompCanvas *canvas);
 /* The pick row's order, the game's own character select order (Kasumi,
    Hitomi, Helena, Leifang, Christie, Lisa, Tina, Ayane): slot -> girl
    (inventory index), and the slot a girl sits in. */
+/* How to Play: the lessons are consecutive screens from
+   ARCADE_UI_LESSON_SERVE. Which lesson a screen is, or ARCADE_UI_LESSONS
+   for any other screen. */
+enum { ARCADE_UI_LESSONS = 4 };
+unsigned arcade_ui_lesson_of(ArcadeUiScreen screen);
+
 uint8_t arcade_ui_pick_girl_at(unsigned slot);
 unsigned arcade_ui_pick_slot_of(uint8_t girl);
 

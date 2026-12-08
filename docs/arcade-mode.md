@@ -151,6 +151,7 @@ window after the game's frame, so the game never reads it back.
 | Title | island fly-around (scene 4) | only INSERT COIN (PUSH START with a credit) blinking at the bottom centre, no backing |
 | High scores | island, dimmed | full panel: rank, name, player & partner, rounds, score |
 | Unlock grid | island, dimmed | one girl a page, her suits in a scrolling grid, owned / total |
+| How to Play | island, dimmed | one lesson a pass (serving, receive & toss, spike & block, rules & scoring): a moving side view of the court and the steps with HIT / PASS / stick badges |
 | Pick girl, pick partner | airplane window (place 0), or a drawn backdrop (`cover`) | step badge, timer, row of eight cards, the girl's name large, a profile with four 0-10 ratings (Power, Serve, Reach, Speed) read from the match's per-girl table at `0x2BDAF8` (+0x12 strength class, +0x13 hard-serve chance, +0x0C reach, +0x04 court zone), and her strongest and weakest |
 | Round intro, match tag | court | ROUND n / FINAL ROUND, points to win, opponents, round pips; in play the run's score at the top centre and R n/8 in the window's top right corner, no backing |
 | Round clear | court, after the match | one strip over the game's results score panel (y 286..372): ROUND n CLEAR!, prize and score counting up, the new swimsuit; the girls' comment above and its subtitle line (y 422..442) below stay visible |
@@ -183,6 +184,14 @@ the picks and a match and between rounds. Card portraits come from
 size; the top-centre square is used, scaled to at most 160 pixels;
 `RECOMP_ARCADE_PORTRAITS` names another folder), made by the user with the
 model viewer and never shipped; a coloured disc with the initial stands in.
+
+The How to Play lessons follow the game's manual, put in the cabinet's
+terms: HIT is the button that returns the ball to the other side, PASS the
+one that passes to your partner, and the stick. Still to check live in
+Digital control mode: which way the stick picks the underhand and jump
+serves (the manual's scan is unclear: the lessons say back and forward),
+and whether the manual's "press firmly" (Two Attack, high toss to the net)
+is a hold or a second button there.
 
 ### Browser preview
 

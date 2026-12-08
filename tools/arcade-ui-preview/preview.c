@@ -82,6 +82,7 @@ static uint32_t held, pressed, random_state = 0x1234567u, now_ms, select_frames;
 static uint32_t timer; /* frames left on the current screen's clock */
 static uint8_t attract_page;
 static bool movie; /* the title page is over the attract movie */
+static uint8_t lesson; /* the How to Play lesson the next pass shows */
 static bool forced_result, forced_win;
 
 static uint32_t next_random(void)
@@ -274,14 +275,18 @@ enum { PREVIEW_MOVIE = 99, MOVIE_FRAMES = 600 };
 
 static void attract_next(void)
 {
-    attract_page = (uint8_t)((attract_page + 1u) % 4u);
-    if (attract_page == 3u) {
+    attract_page = (uint8_t)((attract_page + 1u) % 5u);
+    if (attract_page == 4u) {
         go(ARCADE_UI_TITLE, 0u);
         movie = true;
     }
     if (attract_page == 0u) go(ARCADE_UI_TITLE, 0u);
     if (attract_page == 1u) go(ARCADE_UI_HIGH_SCORES, 0u);
     if (attract_page == 2u) {
+        go((ArcadeUiScreen)(ARCADE_UI_LESSON_SERVE + lesson), 0u);
+        lesson = (uint8_t)((lesson + 1u) % ARCADE_UI_LESSONS);
+    }
+    if (attract_page == 3u) {
         go(ARCADE_UI_UNLOCKS, 0u);
         view.unlock_girl = (uint8_t)((view.unlock_girl + 1u) % ARCADE_GIRLS);
     }
@@ -313,6 +318,10 @@ static void step(void)
     case ARCADE_UI_TITLE:
     case ARCADE_UI_HIGH_SCORES:
     case ARCADE_UI_UNLOCKS:
+    case ARCADE_UI_LESSON_SERVE:
+    case ARCADE_UI_LESSON_PASS:
+    case ARCADE_UI_LESSON_SPIKE:
+    case ARCADE_UI_LESSON_RULES:
         if (press(PAD_START) && arcade_run_start(&run, &coins, &config)) {
             ++progress.total_runs;
             view.girl = view.partner = ARCADE_NO_GIRL;
@@ -328,7 +337,9 @@ static void step(void)
         } else {
             select_frames = 0u;
         }
-        if (view.frame >= (view.screen == ARCADE_UI_UNLOCKS ? 720u : movie ? MOVIE_FRAMES : 480u)) {
+        if (view.frame >= (view.screen == ARCADE_UI_UNLOCKS ? 720u
+                : arcade_ui_lesson_of(view.screen) < ARCADE_UI_LESSONS ? 840u
+                : movie ? MOVIE_FRAMES : 480u)) {
             attract_next();
         }
         break;
@@ -470,8 +481,14 @@ EXPORT void preview_jump(uint32_t screen)
         break;
     case ARCADE_UI_OPERATOR: view.cursor = 0u; go(ARCADE_UI_OPERATOR, 0u); break;
     case ARCADE_UI_TRANSITION: go(ARCADE_UI_TRANSITION, 2u); view.seconds_total = 0u; break;
-    case PREVIEW_MOVIE: attract_page = 3u; arcade_run_reset(&run); go(ARCADE_UI_TITLE, 0u); movie = true; break;
-    case ARCADE_UI_UNLOCKS: attract_page = 2u; go(ARCADE_UI_UNLOCKS, 0u); break;
+    case PREVIEW_MOVIE: attract_page = 4u; arcade_run_reset(&run); go(ARCADE_UI_TITLE, 0u); movie = true; break;
+    case ARCADE_UI_LESSON_SERVE: case ARCADE_UI_LESSON_PASS: case ARCADE_UI_LESSON_SPIKE: case ARCADE_UI_LESSON_RULES:
+        attract_page = 2u;
+        lesson = (uint8_t)((arcade_ui_lesson_of((ArcadeUiScreen)screen) + 1u) % ARCADE_UI_LESSONS);
+        arcade_run_reset(&run);
+        go((ArcadeUiScreen)screen, 0u);
+        break;
+    case ARCADE_UI_UNLOCKS: attract_page = 3u; go(ARCADE_UI_UNLOCKS, 0u); break;
     case ARCADE_UI_HIGH_SCORES: attract_page = 1u; go(ARCADE_UI_HIGH_SCORES, 0u); view.highlight = -1; break;
     default: attract_page = 0u; arcade_run_reset(&run); go(ARCADE_UI_TITLE, 0u); break;
     }
@@ -484,6 +501,8 @@ EXPORT uint32_t preview_scene(void)
     if (movie && view.screen == ARCADE_UI_TITLE) return SCENE_MOVIE;
     switch (view.screen) {
     case ARCADE_UI_TITLE: case ARCADE_UI_HIGH_SCORES: case ARCADE_UI_UNLOCKS: return SCENE_ISLAND;
+    case ARCADE_UI_LESSON_SERVE: case ARCADE_UI_LESSON_PASS: case ARCADE_UI_LESSON_SPIKE: case ARCADE_UI_LESSON_RULES:
+        return SCENE_ISLAND;
     case ARCADE_UI_PICK_GIRL: case ARCADE_UI_PICK_PARTNER: return SCENE_ISLAND;
     case ARCADE_UI_TRANSITION: return SCENE_ISLAND;
     case ARCADE_UI_ROUND_INTRO: case ARCADE_UI_MATCH: case ARCADE_UI_ROUND_CLEAR: case ARCADE_UI_CONTINUE: return SCENE_COURT;

@@ -839,6 +839,412 @@ static void draw_operator(RecompCanvas *c, const ArcadeUiView *v)
         "STICK  UP/DOWN: CHOOSE    LEFT/RIGHT: CHANGE    START: OK");
 }
 
+/* ---- How to play ----------------------------------------------------------------- */
+
+/* Four lessons share the attract loop with the scores and unlocks, one per
+   pass. Each is a panel over the island: a moving side view of the court
+   on the left, the steps on the right. Controls are the cabinet's: the
+   stick, HIT (the game's return-to-opponent button) and PASS (its pass to
+   your partner). Digital control mode has no pressure, so "hard" presses
+   are holds; which of the cabinet's buttons wear HIT and PASS is the
+   button mapper's call, so the lessons name them, not their colours. */
+
+enum { LESSON_ROWS_MAX = 6, LESSON_FRAMES = 840 };
+
+typedef enum LessonInput {
+    INPUT_NONE = 0,
+    INPUT_HIT,
+    INPUT_PASS,
+    INPUT_STICK_UPDOWN,
+    INPUT_STICK_ALL,
+    INPUT_STICK_TOWARD,
+    INPUT_STICK_AWAY,
+} LessonInput;
+
+typedef struct LessonRow {
+    uint8_t input;
+    const char *title;
+    const char *detail;
+} LessonRow;
+
+typedef struct Lesson {
+    const char *topic;
+    unsigned rows;
+    LessonRow row[LESSON_ROWS_MAX];
+} Lesson;
+
+static const Lesson lessons[ARCADE_UI_LESSONS] = {
+    {"SERVING", 6u, {
+        {INPUT_STICK_UPDOWN, "LINE UP", "Move along the line before the toss"},
+        {INPUT_HIT, "TOSS", "Throw the ball up"},
+        {INPUT_HIT, "SERVE", "Hit it again on the way down"},
+        {INPUT_NONE, "OVERHAND", "Stick centred: easy to time"},
+        {INPUT_STICK_AWAY, "UNDERHAND", "Hold back: weak, but never misses"},
+        {INPUT_STICK_TOWARD, "JUMP SERVE", "Hold forward: hard to time, powerful"},
+    }},
+    {"RECEIVE & TOSS", 4u, {
+        {INPUT_HIT, "RECEIVE", "Press as the ball comes to you"},
+        {INPUT_PASS, "TOSS", "Press as your partner receives"},
+        {INPUT_PASS, "SET UP A SPIKE", "Hold it for a high toss to the net"},
+        {INPUT_STICK_UPDOWN, "PLACE THE TOSS", "Push up or down to pick its spot"},
+    }},
+    {"SPIKE & BLOCK", 5u, {
+        {INPUT_HIT, "SPIKE", "Press at the top of the jump"},
+        {INPUT_STICK_ALL, "AIM", "Steer the spike into an open spot"},
+        {INPUT_HIT, "FEINT", "A tap drops it softly over the block"},
+        {INPUT_NONE, "BACK ATTACK", "Spike from deep in your own court"},
+        {INPUT_HIT, "BLOCK", "At the net, press as they spike"},
+    }},
+    {"RULES & SCORING", 5u, {
+        {INPUT_NONE, "RALLY POINT", "Every rally scores, whoever served"},
+        {INPUT_NONE, "SERVE", "The team that won the point serves"},
+        {INPUT_NONE, "NO LINES", "Land it anywhere on their side"},
+        {INPUT_NONE, "WIN BY TWO", "Tied late? Lead by two, or hit the cap"},
+        {INPUT_NONE, "ROUND CLEAR", "Prize money adds to your score"},
+    }},
+};
+
+unsigned arcade_ui_lesson_of(ArcadeUiScreen screen)
+{
+    return screen >= ARCADE_UI_LESSON_SERVE && screen < ARCADE_UI_LESSON_SERVE + ARCADE_UI_LESSONS
+        ? (unsigned)(screen - ARCADE_UI_LESSON_SERVE)
+        : ARCADE_UI_LESSONS;
+}
+
+static void badge(RecompCanvas *c, float x, float y, uint8_t input, float a)
+{
+    const float w = 46.0f, h = 22.0f;
+    switch (input) {
+    case INPUT_HIT:
+    case INPUT_PASS: {
+        const uint32_t color = input == INPUT_HIT ? CORAL : SEA;
+        recomp_canvas_fill(c, x, y, w, h, 11.0f, with_alpha(color, a), with_alpha(color, a));
+        ink(c, x + w * 0.5f, y + 3.0f, 14.0f, RECOMP_CANVAS_CENTER, with_alpha(WHITE, a),
+            input == INPUT_HIT ? "HIT" : "PASS");
+        break;
+    }
+    case INPUT_STICK_UPDOWN:
+    case INPUT_STICK_ALL:
+    case INPUT_STICK_TOWARD:
+    case INPUT_STICK_AWAY: {
+        /* A ball top stick seen from above, with the way to push it. */
+        const float cx = x + w * 0.5f, cy = y + h * 0.5f;
+        recomp_canvas_arc(c, cx, cy, 11.0f, 0.0f, 1.0f, with_alpha(INK, a));
+        recomp_canvas_arc(c, cx, cy, 5.0f, 0.0f, 1.0f, with_alpha(CORAL, a));
+        const uint32_t arrow = with_alpha(INK, a);
+        if (input == INPUT_STICK_UPDOWN || input == INPUT_STICK_ALL) {
+            recomp_canvas_arrow(c, cx - 5.0f, y - 9.0f, 10.0f, 6.0f, RECOMP_CANVAS_UP, arrow);
+            recomp_canvas_arrow(c, cx - 5.0f, y + h + 3.0f, 10.0f, 6.0f, RECOMP_CANVAS_DOWN, arrow);
+        }
+        if (input == INPUT_STICK_ALL || input == INPUT_STICK_AWAY) {
+            recomp_canvas_arrow(c, cx - 20.0f, cy - 5.0f, 6.0f, 10.0f, RECOMP_CANVAS_LEFT, arrow);
+        }
+        if (input == INPUT_STICK_ALL || input == INPUT_STICK_TOWARD) {
+            recomp_canvas_arrow(c, cx + 14.0f, cy - 5.0f, 6.0f, 10.0f, RECOMP_CANVAS_RIGHT, arrow);
+        }
+        break;
+    }
+    default: break;
+    }
+}
+
+/* The side view: our court on the left, the net in the middle. */
+typedef struct Court {
+    float x, y, w, h, sand, net;
+} Court;
+
+static float lerp(float a, float b, float t)
+{
+    return a + (b - a) * t;
+}
+
+static float clamp01(float t)
+{
+    return t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+}
+
+/* Where the ball is at t along a lob from (x0, y0) to (x1, y1) that rises
+   `apex` above the straight line between them. */
+static void lob(float x0, float y0, float x1, float y1, float apex, float t, float *x, float *y)
+{
+    *x = lerp(x0, x1, t);
+    *y = lerp(y0, y1, t) - 4.0f * apex * t * (1.0f - t);
+}
+
+static void court_draw(RecompCanvas *c, const Court *k, float a)
+{
+    recomp_canvas_fill(c, k->x, k->y, k->w, k->h, 10.0f, with_alpha(0xFF8ED8F4u, a), with_alpha(0xFFD5F2FBu, a));
+    recomp_canvas_fill(c, k->x, k->sand, k->w, k->y + k->h - k->sand, 0.0f, with_alpha(0xFFF6DFA8u, a),
+        with_alpha(0xFFE9C67Eu, a));
+    recomp_canvas_fill(c, k->net - 1.5f, k->sand - 74.0f, 3.0f, 74.0f, 0.0f, with_alpha(0xFF5E6B78u, a),
+        with_alpha(0xFF5E6B78u, a));
+    recomp_canvas_fill(c, k->net - 3.0f, k->sand - 74.0f, 6.0f, 30.0f, 1.0f, with_alpha(0xC0FFFFFFu, a),
+        with_alpha(0x90FFFFFFu, a));
+    recomp_canvas_frame(c, k->x, k->y, k->w, k->h, 10.0f, 2.0f, with_alpha(WHITE, a));
+}
+
+/* A player: feet at (x, foot), `lift` above the sand when jumping. */
+static void player(RecompCanvas *c, float x, float foot, float lift, uint32_t color, float a)
+{
+    const float base = foot - lift;
+    recomp_canvas_fill(c, x - 6.0f, base - 26.0f, 12.0f, 24.0f, 6.0f, with_alpha(color, a), with_alpha(color, a));
+    recomp_canvas_arc(c, x, base - 33.0f, 7.0f, 0.0f, 1.0f, with_alpha(0xFFF5C9A8u, a));
+    recomp_canvas_fill(c, x - 9.0f, foot - 2.0f, 18.0f, 4.0f, 2.0f, with_alpha(SHADE, a * (1.0f - lift / 60.0f)),
+        with_alpha(SHADE, a * (1.0f - lift / 60.0f)));
+}
+
+static void ball(RecompCanvas *c, float x, float y, float a)
+{
+    recomp_canvas_arc(c, x, y, 6.0f, 0.0f, 1.0f, with_alpha(INK, a));
+    recomp_canvas_arc(c, x, y, 4.5f, 0.0f, 1.0f, with_alpha(WHITE, a));
+}
+
+/* Dots behind the ball along the same lob. */
+static void trail(RecompCanvas *c, float x0, float y0, float x1, float y1, float apex, float t, float a)
+{
+    for (int i = 1; i <= 6; ++i) {
+        const float s = t - (float)i * 0.05f;
+        if (s <= 0.0f) break;
+        float x, y;
+        lob(x0, y0, x1, y1, apex, s, &x, &y);
+        recomp_canvas_arc(c, x, y, 2.5f, 0.0f, 1.0f, with_alpha(0xFFFFFFFFu, a * (0.7f - (float)i * 0.1f)));
+    }
+}
+
+static void flight(RecompCanvas *c, float x0, float y0, float x1, float y1, float apex, float t, float a)
+{
+    float x, y;
+    t = clamp01(t);
+    trail(c, x0, y0, x1, y1, apex, t, a);
+    lob(x0, y0, x1, y1, apex, t, &x, &y);
+    ball(c, x, y, a);
+}
+
+static void caption(RecompCanvas *c, const Court *k, const char *s, float a)
+{
+    heading(c, k->x + k->w * 0.5f, k->y + 8.0f, 16.0f, RECOMP_CANVAS_CENTER, with_alpha(WHITE, a), s);
+}
+
+/* Serving: each of the three serves in turn, 240 frames apiece. */
+static unsigned scene_serve(RecompCanvas *c, const Court *k, uint32_t frame, float a)
+{
+    const unsigned kind = (frame / 240u) % 3u;
+    const float t = (float)(frame % 240u) / 240.0f;
+    static const char *const names[3] = {"OVERHAND", "UNDERHAND", "JUMP SERVE"};
+    static const float toss_h[3] = {44.0f, 16.0f, 70.0f};
+    static const float apex[3] = {26.0f, 70.0f, 4.0f};
+    static const float land[3] = {0.55f, 0.50f, 0.40f};
+    const float sx = k->x + 22.0f, hand = k->sand - 40.0f;
+    const float toss = clamp01(t / 0.35f);
+    const float u = (t - 0.2f) / 0.25f;
+    const float jump = kind == 2u && u > 0.0f && u < 1.0f ? 120.0f * u * (1.0f - u) : 0.0f;
+    player(c, sx, k->sand, jump, CORAL, a);
+    player(c, k->net + 40.0f, k->sand, 0.0f, GREY, a);
+    player(c, k->net + 78.0f, k->sand, 0.0f, GREY, a);
+    const float lx = lerp(k->net, k->x + k->w, land[kind] + 0.25f);
+    if (t < 0.35f) {
+        /* Up and back down into the hand. */
+        const float y = hand - toss_h[kind] * 4.0f * toss * (1.0f - toss);
+        ball(c, sx + 6.0f, y - (kind == 2u ? jump : 0.0f), a);
+    } else {
+        const float speed = kind == 2u ? 0.25f : (kind == 1u ? 0.5f : 0.35f);
+        const float ft = (t - 0.35f) / speed;
+        flight(c, sx + 6.0f, hand - (kind == 2u ? 30.0f : 0.0f), lx, k->sand - 4.0f, apex[kind], ft, a);
+    }
+    caption(c, k, names[kind], a);
+    return t < 0.18f ? 1u : (t < 0.36f ? 2u : 3u + kind);
+}
+
+/* Receive, then toss: first the serve comes to us and we dig it up to
+   our partner; then it comes to our partner and we toss it high to the
+   net, 300 frames each. */
+static unsigned scene_pass(RecompCanvas *c, const Court *k, uint32_t frame, float a)
+{
+    const bool tossing = (frame / 300u) % 2u == 1u;
+    const float t = (float)(frame % 300u) / 300.0f;
+    const float back = k->x + 34.0f, front = k->net - 34.0f;
+    player(c, tossing ? front : back, k->sand, 0.0f, CORAL, a);
+    player(c, tossing ? back : front, k->sand, 0.0f, AQUA, a);
+    player(c, k->net + 50.0f, k->sand, 0.0f, GREY, a);
+    const float top = k->sand - 30.0f;
+    if (t < 0.35f) {
+        flight(c, k->x + k->w - 20.0f, k->sand - 70.0f, back, top, 30.0f, t / 0.35f, a);
+        caption(c, k, tossing ? "YOUR PARTNER RECEIVES" : "THE SERVE COMES TO YOU", a);
+        return tossing ? 1u : 0u;
+    }
+    if (t < 0.6f || !tossing) {
+        flight(c, back, top, front, top - 30.0f, 56.0f, (t - 0.35f) / 0.25f, a);
+        caption(c, k, tossing ? "PRESS PASS" : "RECEIVE", a);
+        return tossing ? 1u : 0u;
+    }
+    flight(c, front, top - 30.0f, k->net - 10.0f, k->sand - 100.0f, 30.0f, (t - 0.6f) / 0.3f, a);
+    caption(c, k, "HIGH TOSS TO THE NET", a);
+    return t < 0.8f ? 2u : 3u;
+}
+
+/* Spike, feint, then block, 260 frames each. */
+static unsigned scene_spike(RecompCanvas *c, const Court *k, uint32_t frame, float a)
+{
+    const unsigned phase = (frame / 260u) % 3u;
+    const float t = (float)(frame % 260u) / 260.0f;
+    const float sx = k->net - 22.0f, ox = k->net + 22.0f;
+    const float rise = t < 0.5f ? clamp01((t - 0.2f) / 0.2f) : clamp01((0.75f - t) / 0.2f);
+    const float lift = 38.0f * rise * (2.0f - rise);
+    const float hit_y = k->sand - 96.0f;
+    if (phase < 2u) {
+        const bool feint = phase == 1u;
+        player(c, k->x + 30.0f, k->sand, 0.0f, AQUA, a);
+        player(c, sx, k->sand, lift, CORAL, a);
+        player(c, ox, k->sand, feint ? lift : 0.0f, GREY, a);
+        player(c, k->net + 90.0f, k->sand, 0.0f, GREY, a);
+        if (t < 0.4f) {
+            flight(c, k->x + 30.0f, k->sand - 40.0f, sx + 4.0f, hit_y, 40.0f, t / 0.4f, a);
+        } else if (feint) {
+            flight(c, sx + 4.0f, hit_y, ox + 30.0f, k->sand - 4.0f, 24.0f, (t - 0.4f) / 0.3f, a);
+        } else {
+            flight(c, sx + 4.0f, hit_y, k->net + 120.0f, k->sand - 4.0f, -6.0f, (t - 0.4f) / 0.15f, a);
+        }
+        caption(c, k, feint ? "FEINT" : "SPIKE", a);
+        if (feint) return 2u;
+        return t < 0.3f ? 1u : 0u;
+    }
+    player(c, sx, k->sand, lift, CORAL, a);
+    player(c, k->x + 34.0f, k->sand, 0.0f, AQUA, a);
+    player(c, ox, k->sand, lift, GREY, a);
+    if (t < 0.4f) {
+        flight(c, k->x + k->w - 30.0f, k->sand - 40.0f, ox - 4.0f, hit_y, 40.0f, t / 0.4f, a);
+    } else if (t < 0.5f) {
+        flight(c, ox - 4.0f, hit_y, k->net + 2.0f, hit_y + 8.0f, 0.0f, (t - 0.4f) / 0.1f, a);
+    } else {
+        flight(c, k->net + 4.0f, hit_y + 8.0f, k->net + 46.0f, k->sand - 4.0f, 6.0f, (t - 0.5f) / 0.15f, a);
+    }
+    caption(c, k, "BLOCK", a);
+    return 4u;
+}
+
+static uint8_t ladder_points(const ArcadeUiView *v, unsigned round)
+{
+    static const uint8_t fallback[ARCADE_ROUNDS] = {7u, 7u, 7u, 9u, 9u, 11u, 11u, 15u};
+    if (v->config != NULL && v->config->ladder[round].points_to_win != 0u) {
+        return v->config->ladder[round].points_to_win;
+    }
+    return fallback[round];
+}
+
+/* Rally point: a rally lands on one side or the other, the score ticks
+   and the serve goes to whoever won it. */
+static unsigned scene_rules(RecompCanvas *c, const Court *k, const ArcadeUiView *v, uint32_t frame, float a)
+{
+    /* Who wins each rally, ours first: they serve the next one. */
+    static const uint8_t won[6] = {0u, 0u, 1u, 0u, 1u, 0u};
+    const unsigned rally = (frame / 140u) % 6u;
+    const float t = (float)(frame % 140u) / 140.0f;
+    unsigned us = 0u, them = 0u;
+    for (unsigned i = 0u; i < rally; ++i) won[i] == 0u ? ++us : ++them;
+    const bool our_serve = rally == 0u || won[rally - 1u] == 0u;
+    player(c, k->x + 26.0f, k->sand, 0.0f, CORAL, a);
+    player(c, k->net - 34.0f, k->sand, 0.0f, AQUA, a);
+    player(c, k->net + 34.0f, k->sand, 0.0f, GREY, a);
+    player(c, k->x + k->w - 26.0f, k->sand, 0.0f, GREY, a);
+    const float from = our_serve ? k->x + 30.0f : k->x + k->w - 30.0f;
+    const float to = won[rally] == 0u ? k->x + k->w - 50.0f + 40.0f * (float)(rally % 2u) - 20.0f
+                                      : k->x + 50.0f + 20.0f * (float)(rally % 2u);
+    if (t < 0.6f) {
+        flight(c, from, k->sand - 40.0f, to, k->sand - 4.0f, 60.0f, t / 0.6f, a);
+    } else {
+        ball(c, to, k->sand - 4.0f, a);
+        recomp_canvas_arc(c, to, k->sand - 2.0f, 6.0f + 40.0f * (t - 0.6f), 2.0f, 1.0f,
+            with_alpha(CORAL, a * (1.0f - (t - 0.6f) / 0.4f)));
+        if (won[rally] == 0u) ++us; else ++them;
+    }
+    /* The board: points to win this round. */
+    Line line;
+    line_clear(&line);
+    put_plain(put(put_plain(&line, us), "  -  "), them);
+    heading(c, k->x + k->w * 0.5f, k->y + 8.0f, 24.0f, RECOMP_CANVAS_CENTER, with_alpha(WHITE, a), line.text);
+    line_clear(&line);
+    const unsigned round = v->round >= 1u && v->round <= ARCADE_ROUNDS ? v->round - 1u : 0u;
+    put(put_plain(put(&line, "FIRST TO "), ladder_points(v, round)), "");
+    text(c, k->x + k->w * 0.5f, k->y + 38.0f, 13.0f, RECOMP_CANVAS_CENTER, with_alpha(WHITE, a), line.text);
+    return t < 0.6f ? 0u : (our_serve == (won[rally] == 0u) ? 0u : 1u);
+}
+
+static void draw_lesson(RecompCanvas *c, const ArcadeUiView *v)
+{
+    const unsigned n = arcade_ui_lesson_of(v->screen);
+    if (n >= ARCADE_UI_LESSONS) return;
+    const Lesson *lesson = &lessons[n];
+    dim(c, ease(v->frame, 0u, 20u));
+    const float in = ease(v->frame, 6u, 24u);
+    const float x = 30.0f, y = 40.0f + (1.0f - in) * 30.0f, w = 580.0f, h = 380.0f;
+    panel(c, x, y, w, h, in);
+    heading(c, SCREEN_W * 0.5f, y - 30.0f, 18.0f, RECOMP_CANVAS_CENTER, with_alpha(GOLD, in), "HOW TO PLAY");
+    heading(c, SCREEN_W * 0.5f, y - 10.0f, 30.0f, RECOMP_CANVAS_CENTER, with_alpha(WHITE, in), lesson->topic);
+
+    /* Lesson dots: which of the four this is. */
+    for (unsigned i = 0u; i < ARCADE_UI_LESSONS; ++i) {
+        recomp_canvas_arc(c, SCREEN_W * 0.5f - 21.0f + 14.0f * (float)i, y + h - 14.0f, i == n ? 4.5f : 3.0f, 0.0f,
+            1.0f, with_alpha(i == n ? CORAL : GREY, in));
+    }
+
+    const Court k = {x + 18.0f, y + 40.0f, 236.0f, 190.0f, y + 40.0f + 162.0f, x + 18.0f + 118.0f};
+    const float da = ease(v->frame, 24u, 20u);
+    court_draw(c, &k, da);
+    const uint32_t f = v->frame > 30u ? v->frame - 30u : 0u;
+    unsigned active;
+    switch (n) {
+    case 0u: active = scene_serve(c, &k, f, da); break;
+    case 1u: active = scene_pass(c, &k, f, da); break;
+    case 2u: active = scene_spike(c, &k, f, da); break;
+    default: active = scene_rules(c, &k, v, f, da); break;
+    }
+    if (n == 3u) {
+        /* The arcade's ladder under the court. */
+        ink(c, k.x, k.y + k.h + 14.0f, 12.0f, RECOMP_CANVAS_LEFT, with_alpha(SEA, in), "POINTS TO WIN, ROUND BY ROUND");
+        for (unsigned r = 0u; r < ARCADE_ROUNDS; ++r) {
+            Line line;
+            line_clear(&line);
+            put_plain(&line, ladder_points(v, r));
+            const float cx = k.x + 15.0f + 31.0f * (float)r;
+            const bool now = v->round == r + 1u;
+            recomp_canvas_fill(c, cx - 13.0f, k.y + k.h + 32.0f, 26.0f, 24.0f, 7.0f,
+                with_alpha(now ? CORAL : 0xFFFFFFFFu, in), with_alpha(now ? 0xFFE8457Au : 0xFFE4F4FBu, in));
+            ink(c, cx, k.y + k.h + 35.0f, 15.0f, RECOMP_CANVAS_CENTER, with_alpha(now ? WHITE : INK, in), line.text);
+        }
+    } else {
+        static const char *const who[3] = {"YOU", "PARTNER", "THEM"};
+        static const uint32_t shirt[3] = {CORAL, AQUA, GREY};
+        for (unsigned i = 0u; i < 3u; ++i) {
+            static const float at[3] = {6.0f, 70.0f, 170.0f};
+            const float lx = k.x + at[i];
+            player(c, lx + 8.0f, k.y + k.h + 58.0f, 0.0f, shirt[i], in);
+            ink(c, lx + 22.0f, k.y + k.h + 30.0f, 13.0f, RECOMP_CANVAS_LEFT, with_alpha(SEA, in), who[i]);
+        }
+    }
+
+    /* The steps, one after another, then the one the court shows is lit. */
+    const float rx = k.x + k.w + 16.0f, rw = x + w - 14.0f - rx;
+    bool any_input = false;
+    for (unsigned i = 0u; i < lesson->rows; ++i) any_input = any_input || lesson->row[i].input != INPUT_NONE;
+    const float row_h = lesson->rows > 5u ? 50.0f : 58.0f;
+    const float top = k.y + (lesson->rows > 5u ? -6.0f : 6.0f);
+    for (unsigned i = 0u; i < lesson->rows; ++i) {
+        const LessonRow *row = &lesson->row[i];
+        const float a = ease(v->frame, 30u + i * 10u, 18u);
+        const float ry = top + (float)i * row_h, ox = (1.0f - a) * 30.0f;
+        const bool lit = v->frame > 90u && i == active;
+        recomp_canvas_fill(c, rx + ox, ry, rw, row_h - 6.0f, 9.0f, with_alpha(lit ? 0xFFFFF1C2u : 0x70FFFFFFu, a),
+            with_alpha(lit ? 0xFFFFE08Au : 0x40FFFFFFu, a));
+        if (lit) recomp_canvas_frame(c, rx + ox, ry, rw, row_h - 6.0f, 9.0f, 2.0f, with_alpha(CORAL, a));
+        badge(c, rx + ox + 8.0f, ry + (row_h - 6.0f) * 0.5f - 11.0f, row->input, a);
+        const float tx = rx + ox + (any_input ? 60.0f : 12.0f);
+        ink(c, tx, ry + 5.0f, 16.0f, RECOMP_CANVAS_LEFT, with_alpha(INK, a), row->title);
+        ink(c, tx, ry + 25.0f, 12.0f, RECOMP_CANVAS_LEFT, with_alpha(0xFF3A5A7Au, a), row->detail);
+    }
+    coin_prompt(c, v, SCREEN_H - 44.0f, 20.0f);
+    credits(c, v);
+}
+
 /* ---- Transition --------------------------------------------------------------- */
 
 /* Black over the whole window: fades in over 12 frames, then holds while
@@ -885,6 +1291,10 @@ void arcade_ui_draw(const ArcadeUiView *view, RecompCanvas *canvas)
     case ARCADE_UI_GAME_OVER: draw_game_over(canvas, view); break;
     case ARCADE_UI_OPERATOR: draw_operator(canvas, view); break;
     case ARCADE_UI_TRANSITION: draw_transition(canvas, view); break;
+    case ARCADE_UI_LESSON_SERVE:
+    case ARCADE_UI_LESSON_PASS:
+    case ARCADE_UI_LESSON_SPIKE:
+    case ARCADE_UI_LESSON_RULES: draw_lesson(canvas, view); break;
     default: break;
     }
 }
