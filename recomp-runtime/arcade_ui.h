@@ -50,7 +50,7 @@ typedef enum ArcadeUiScreen {
     ARCADE_UI_LESSON_PASS,    /* receiving and tossing */
     ARCADE_UI_LESSON_SPIKE,   /* spikes, feints, back attacks, blocks */
     ARCADE_UI_LESSON_RULES,   /* rally point, serve, win by two, ladder */
-    ARCADE_UI_PICK_RUN,       /* after START: short / regular / extended; cursor = 3, 6 or 8 */
+    ARCADE_UI_PICK_RUN,       /* after the team: Weekend Trip / Normal Vacation / Extended Stay; cursor = 3, 6 or 8 */
     ARCADE_UI_SCREEN_COUNT
 } ArcadeUiScreen;
 

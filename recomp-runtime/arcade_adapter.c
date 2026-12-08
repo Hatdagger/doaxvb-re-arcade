@@ -714,8 +714,9 @@ static void mask_results(bool on)
 enum { PICK_SECONDS = 20 };
 
 enum { PICK_GIRL = 0, PICK_PARTNER = 1, PICK_RUN = 2 };
-static uint8_t pick_step;   /* PICK_RUN (when offered), then the girl, then the partner */
+static uint8_t pick_step;   /* the girl, the partner, then PICK_RUN (when offered) */
 static uint8_t pick_rounds; /* the run length under the cursor */
+static uint8_t picked_partner = ARCADE_NO_GIRL;
 static uint8_t pick_cursor, picked_girl = ARCADE_NO_GIRL;
 static uint32_t pick_frames;
 
@@ -732,8 +733,9 @@ static bool game_select(void)
 
 static void begin_pick(void)
 {
-    pick_step = arcade_config_offers_choice(&config) ? PICK_RUN : PICK_GIRL;
+    pick_step = PICK_GIRL;
     pick_rounds = run.rounds;
+    picked_partner = ARCADE_NO_GIRL;
     pick_cursor = run.girl < ARCADE_GIRLS ? run.girl : arcade_ui_pick_girl_at(0u);
     picked_girl = ARCADE_NO_GIRL;
     pick_frames = 0u;
@@ -768,17 +770,41 @@ static void leave_title(void)
     if (*recomp_memory(STEP_LEAVING, 1u) == 0u) *recomp_memory(STEP_LEAVING, 1u) = 1u;
 }
 
-/* The run's length, when the operator offers a choice: left/right, A or
-   START, or the timer keeps the preselected one. */
+/* Girl and partner chosen (and the run length): the team is set and the
+   first round can start. */
+static void finish_pick(void)
+{
+    /* Swimsuits: any the girl can wear, for now. */
+    player_slot = 0u;
+    player_suit = random_swimsuit(picked_girl);
+    partner_suit = random_swimsuit(picked_partner);
+    set_people();
+    cast.valid = false;
+    match_asked = false;
+    arcade_run_team(&run, picked_girl, picked_partner);
+    draw_schedule();
+    fprintf(stderr, "[arcade] team picked: %s with %s, %u rounds\n", girl_name(run.girl), girl_name(run.partner),
+            (unsigned)run.rounds);
+}
+
+/* The run's length, after the team when the operator offers a choice:
+   Weekend Trip / Normal Vacation / Extended Stay, the shortest offered
+   highlighted first; left/right, A or START, or the 20 s timer picks.
+   B goes back to the partner. */
 static void pick_run(void)
 {
+    if (pressed_b) {
+        pick_step = PICK_PARTNER;
+        pick_cursor = picked_partner;
+        picked_partner = ARCADE_NO_GIRL;
+        pick_frames = 0u;
+        return;
+    }
     if (pressed_buttons & BUTTON_LEFT) pick_rounds = arcade_run_length_move(&config, pick_rounds, -1);
     if (pressed_buttons & BUTTON_RIGHT) pick_rounds = arcade_run_length_move(&config, pick_rounds, 1);
     if (!(pressed_a || (pressed_buttons & BUTTON_START) != 0u || ++pick_frames >= PICK_SECONDS * FPS)) return;
     arcade_run_choose_length(&run, &config, pick_rounds);
-    fprintf(stderr, "[arcade] run length %u\n", (unsigned)run.rounds);
-    pick_step = PICK_GIRL;
-    pick_frames = 0u;
+    finish_pick();
 }
 
 static void pick_team(void)
@@ -792,11 +818,6 @@ static void pick_team(void)
 
     if (pressed_buttons & BUTTON_LEFT) pick_cursor = arcade_ui_pick_move(pick_cursor, -1, taken);
     if (pressed_buttons & BUTTON_RIGHT) pick_cursor = arcade_ui_pick_move(pick_cursor, 1, taken);
-    if (pick_step == PICK_GIRL && pressed_b && arcade_config_offers_choice(&config)) {
-        pick_step = PICK_RUN; /* back to the run length */
-        pick_frames = 0u;
-        return;
-    }
     if (pick_step == 1u && pressed_b) {
         pick_step = 0u;
         pick_cursor = picked_girl;
@@ -813,16 +834,14 @@ static void pick_team(void)
         pick_frames = 0u;
         return;
     }
-    /* Swimsuits: any the girl can wear, for now. */
-    player_slot = 0u;
-    player_suit = random_swimsuit(picked_girl);
-    partner_suit = random_swimsuit(pick_cursor);
-    set_people();
-    cast.valid = false;
-    match_asked = false;
-    arcade_run_team(&run, picked_girl, pick_cursor);
-    draw_schedule();
-    fprintf(stderr, "[arcade] team picked: %s with %s\n", girl_name(run.girl), girl_name(run.partner));
+    picked_partner = pick_cursor;
+    if (arcade_config_offers_choice(&config)) {
+        pick_step = PICK_RUN;
+        pick_rounds = arcade_run_length_move(&config, ARCADE_ROUNDS, 1); /* the shortest offered */
+        pick_frames = 0u;
+        return;
+    }
+    finish_pick();
 }
 
 /* ---- Girl ratings ------------------------------------------------------------ */
@@ -1076,6 +1095,7 @@ static void show(uint8_t scene)
         view.girl = picked_girl;
         view.partner = ARCADE_NO_GIRL;
         view.cursor = pick_step == PICK_RUN ? pick_rounds : pick_cursor;
+        if (pick_step == PICK_RUN) view.partner = picked_partner;
         view.runs_offered = config.runs_offered;
         view.seconds_total = PICK_SECONDS;
         view.seconds_left = pick_seconds_left();
