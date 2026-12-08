@@ -259,7 +259,7 @@ int main(void)
         view.screen = ARCADE_UI_OPERATOR;
         view.cursor = ARCADE_UI_OP_RUN_LENGTH;
         arcade_ui_draw(&view, &canvas);
-        check(shows("RUN LENGTH") && shows("SHORT 3 ROUNDS"), "the operator menu shows the run length");
+        check(shows("FIXED TRIP") && shows("WEEKEND 3 ROUNDS") && shows("ALL THREE"), "the operator menu shows the run length");
         view.config = was;
     }
 

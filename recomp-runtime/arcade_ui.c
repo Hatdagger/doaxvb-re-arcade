@@ -904,10 +904,10 @@ static void draw_operator(RecompCanvas *c, const ArcadeUiView *v)
     panel(c, x, y, w, h, 1.0f);
     ink(c, SCREEN_W * 0.5f, y + 14.0f, 24.0f, RECOMP_CANVAS_CENTER, INK, "OPERATOR SETTINGS");
     static const char *const labels[ARCADE_UI_OP_ROWS] = {
-        "COINS PER CREDIT", "FREE PLAY", "CONTINUE TIME", "SWIMSUITS PER ROUND", "RUN LENGTH",
+        "COINS PER CREDIT", "FREE PLAY", "CONTINUE TIME", "SWIMSUITS PER ROUND", "FIXED TRIP", "TRIPS OFFERED",
         "RESET HIGH SCORES", "RESET UNLOCKS", "SAVE AND EXIT"};
     for (unsigned r = 0u; r < ARCADE_UI_OP_ROWS; ++r) {
-        const float ry = y + 56.0f + (float)r * 34.0f + (r >= ARCADE_UI_OP_RESET_SCORES ? 12.0f : 0.0f);
+        const float ry = y + 56.0f + (float)r * 30.0f + (r >= ARCADE_UI_OP_RESET_SCORES ? 10.0f : 0.0f);
         const bool here = r == v->cursor;
         if (here) recomp_canvas_fill(c, x + 16.0f, ry - 4.0f, w - 32.0f, 30.0f, 8.0f, 0xFFFFE3ECu, 0xFFFFCFDDu);
         ink(c, x + 34.0f, ry + 2.0f, 17.0f, RECOMP_CANVAS_LEFT, here ? CORAL : INK, labels[r]);
@@ -921,8 +921,22 @@ static void draw_operator(RecompCanvas *c, const ArcadeUiView *v)
             case ARCADE_UI_OP_SUITS_PER_ROUND: put_plain(&line, v->config->suits_per_round); break;
             case ARCADE_UI_OP_RUN_LENGTH: {
                 const uint8_t n = v->config->rounds != 0u ? v->config->rounds : ARCADE_ROUNDS;
-                put(put(put_plain(put(&line, n <= 3u ? "SHORT " : n <= 6u ? "REGULAR " : "EXTENDED "), n), ""),
+                put(put(put_plain(put(&line, n <= 3u ? "WEEKEND " : n <= 6u ? "NORMAL " : "EXTENDED "), n), ""),
                     " ROUNDS");
+                break;
+            }
+            case ARCADE_UI_OP_RUNS_OFFERED: {
+                const uint8_t m = v->config->runs_offered & ARCADE_RUN_ALL;
+                if (m == ARCADE_RUN_ALL) {
+                    put(&line, "ALL THREE");
+                } else if ((m & (m - 1u)) == 0u) {
+                    put(&line, "FIXED ONLY");
+                } else {
+                    if (m & ARCADE_RUN_SHORT) put(&line, "3");
+                    if (m & ARCADE_RUN_REGULAR) put(put(&line, line.length != 0u ? " + " : ""), "6");
+                    if (m & ARCADE_RUN_EXTENDED) put(put(&line, line.length != 0u ? " + " : ""), "8");
+                    put(&line, " ROUNDS");
+                }
                 break;
             }
             default: break;
