@@ -184,13 +184,21 @@ coin. The output is a build product: do not commit it.
 island's places are the states of a machine at `0x9D9D80` (current place,
 history, phase at `+0x20`: 1 running), with its table at `0x2A8148`; the
 vacation menus reuse the same block with table `0x2A78B0`. Seam: the
-adapter calls the game's enter-child-place function `0xF2C10(place)`
-through `recomp_dispatch`, one parent-to-child step per frame on which the
-machine is running and updating, never at night. Seen working: map to pool
-(5), pool to hopping (16). A place entered from the wrong parent keeps the
-old scene (map to hopping crashed; hopping to hotel drew over a broken
-island), and the hotel (10) entered from the map this way hangs on an
-empty talk box, so only the pool and hopping are reachable.
+adapter calls the game's goto wrapper `0xF2A90(place)`, the call every map
+and hub menu choice makes (it clears the transition kind at `0x9D9D98`,
+then enters the child through `0xF2C10`), through `recomp_dispatch`, one
+parent-to-child step per frame on which the machine is running and
+updating, never at night. Place 5 is one hub with a menu: the pool by
+day, the hotel at night (map cursor 7, Poolside). Its menu (`0xD9020`;
+option ids at `0x9D60D0 + 0x14`, the chosen one at `+0x4E`) sends id 6 to
+the Casino (8) and id 5 to hopping (16); the map itself never goes to 8.
+Seen working: map to pool (5), pool to hopping (16), and at night the
+hotel menu to the Casino through the game's own menu. Place 10 is leaving
+the island (the hub's Quit, or a day past 14), not the hotel: it waits on
+a talk and then ends the visit, which is why jumping there hung. A place
+entered from the wrong parent keeps the old scene (map to hopping
+crashed). The Casino jump by day (map, pool, Casino) is not yet seen live,
+and the night rule still blocks it at the hotel.
 `RECOMP_ARCADE_VACATION_GOTO=N` asks for one jump at start, for tests.
 
 ## Game font
@@ -210,8 +218,10 @@ draws with it yet.
   plays, and where the match reads it.
 - Draw the overlay's text and panels with `game_font.c`; map the portrait
   and swimsuit icon textures.
-- Place jumps to the hotel, the casino and a volleyball match (the beach
-  invitation sets the teams first).
+- Place jumps: the Casino by day, live; the hotel at night once the hotel's
+  talks are over; a volleyball match (the beach invitation sets the teams
+  first: the two girls the map finds at the beach, `0x9D62E3`, count at
+  `0x9D62E1`).
 - The adapter draws the attract pages, round intro, match tag, round
   clear, continue, name entry and game over with `arcade_ui_draw()`; team
   select still shows the text overlay over the game's own character

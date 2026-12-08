@@ -2,13 +2,17 @@
 
 #include <stdlib.h>
 
-/* Parent of each island place, from live runs: the map opens the pool;
-   the pool menu opens hopping. A place entered from anywhere else keeps
-   the old place's scene and panels (hopping -> hotel drew the hopping HUD
-   over a broken island; map -> hopping crashed). The hotel (10) entered
-   from the map this way hangs on an empty talk box: the map's own choice
-   sets up more than the place, so it stays out. Volleyball (11) is entered
-   from a beach once its invitation has set the teams; not mapped yet. */
+/* Parent of each island place, from the game's own goto calls (0xF2A90
+   with a constant place) and live runs. The map's confirm (0xD1830) goes
+   only to 5 (map cursor 7, Poolside: the pool by day, the hotel at night),
+   9, 3, 4, 2, 7 and 11; never to 8 or 10. The hub's menu (0xD9020, option
+   ids at context 0x9D60D0 + 0x14, chosen one at + 0x4E) sends id 6 to the
+   Casino (8), 5 to hopping (16), 4 to 6 and 10 to 4; seen live at night:
+   hotel menu -> Casino. A place entered from anywhere else keeps the old
+   place's scene and panels (hopping -> place 10 drew the hopping HUD over
+   a broken island; map -> hopping crashed). Leaving the island (10) is no
+   jump target: its talk waits for an answer and then ends the visit.
+   Volleyball (11) needs the beach invitation's teams first; not mapped. */
 static const uint8_t place_parent[ARCADE_PLACE_COUNT] = {
     [0] = ARCADE_PLACE_NONE,
     [ARCADE_PLACE_MAP] = ARCADE_PLACE_NONE,
@@ -18,9 +22,9 @@ static const uint8_t place_parent[ARCADE_PLACE_COUNT] = {
     [ARCADE_PLACE_POOL] = ARCADE_PLACE_MAP,
     [6] = ARCADE_PLACE_NONE,
     [7] = ARCADE_PLACE_NONE,
-    [ARCADE_PLACE_CASINO] = ARCADE_PLACE_NONE,
+    [ARCADE_PLACE_CASINO] = ARCADE_PLACE_POOL,
     [9] = ARCADE_PLACE_NONE,
-    [ARCADE_PLACE_HOTEL] = ARCADE_PLACE_NONE,
+    [ARCADE_PLACE_LEAVE_ISLAND] = ARCADE_PLACE_NONE,
     [ARCADE_PLACE_VOLLEYBALL] = ARCADE_PLACE_NONE,
     [12] = ARCADE_PLACE_NONE,
     [13] = ARCADE_PLACE_NONE,
@@ -71,12 +75,15 @@ uint8_t arcade_vacation_next_step(uint8_t current, uint8_t target)
    that talk closes, so it cannot gate this.) */
 #define DAY_PART 0x9D9937u
 #define DAY_PART_NIGHT 3u
-/* Game-owned: void enter_child_place(int place) at 0xF2C10 runs the
-   current place's leave handler (table +0x14) and starts the fade; the
-   machine's update (0xF27C0) then pushes the current place on its history
-   and calls the new place's enter handler. Seam: called through
-   recomp_dispatch until the place machine is decompiled. */
-#define ENTER_CHILD_PLACE 0xF2C10u
+/* Game-owned: void goto_place(int place) at 0xF2A90 is the wrapper every
+   map and hub menu choice calls: it clears the transition kind
+   (0x9D9D98) unless it is 4, then tail-calls enter_child_place (0xF2C10),
+   which runs the current place's leave handler (table +0x14) and starts
+   the fade; the machine's update (0xF27C0) then pushes the current place
+   on its history and calls the new place's enter handler. Calling the
+   wrapper makes a jump the same call as the menu's choice. Seam: called
+   through recomp_dispatch until the place machine is decompiled. */
+#define GOTO_PLACE 0xF2A90u
 
 static uint8_t requested = ARCADE_PLACE_NONE;
 static bool environment_read;
@@ -98,7 +105,7 @@ static bool enter_child(uint8_t place)
     recomp_runtime.registers.esp -= 8u;
     *recomp_memory_u32(recomp_runtime.registers.esp) = 0u;
     *recomp_memory_u32(recomp_runtime.registers.esp + 4u) = place;
-    called = recomp_dispatch(ENTER_CHILD_PLACE);
+    called = recomp_dispatch(GOTO_PLACE);
     recomp_runtime.registers = registers;
     recomp_fpu_context_restore(&fpu);
     return called;

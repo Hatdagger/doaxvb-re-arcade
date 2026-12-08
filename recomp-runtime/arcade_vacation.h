@@ -9,13 +9,17 @@ extern "C" {
 #endif
 
 /* Island places: the states of the vacation's place machine at 0x9D9D80
-   (table 0x2A8148, 18 entries of 32 bytes). Only the ones seen live are
-   named. */
+   (table 0x2A8148, 18 entries of 32 bytes). Only the ones seen live or
+   read from the game's own goto calls are named. Place 5 is one place with
+   a menu: the pool by day, the hotel at night. Place 10 is not the hotel:
+   it is leaving the island (the hub's Quit, or any day past 14), a talk
+   whose callback is 0xE0230 and which then returns to the map. */
 enum {
     ARCADE_PLACE_MAP = 1,
     ARCADE_PLACE_POOL = 5,
+    ARCADE_PLACE_HOTEL = ARCADE_PLACE_POOL,
     ARCADE_PLACE_CASINO = 8,
-    ARCADE_PLACE_HOTEL = 10,
+    ARCADE_PLACE_LEAVE_ISLAND = 10,
     ARCADE_PLACE_VOLLEYBALL = 11,
     ARCADE_PLACE_HOPPING = 16,
     ARCADE_PLACE_COUNT = 18,
