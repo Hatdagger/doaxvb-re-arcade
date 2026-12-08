@@ -710,6 +710,58 @@ static void pick_team(void)
     fprintf(stderr, "[arcade] team picked: %s with %s\n", girl_name(run.girl), girl_name(run.partner));
 }
 
+/* ---- Girl ratings ------------------------------------------------------------ */
+
+/* The match's per-girl table: 20 bytes a girl in inventory order (the
+   index 0x2F5F54 gives each character id), read through the player's
+   character at +1 of the player records:
+     +0x04, +0x08 floats  the court zone she covers around her position
+                          (0x1D840; wider is faster to the ball)
+     +0x0C float          how far from her the ball may land for her to
+                          go for it (0x17B70, 0x1CB44)
+     +0x12 byte           strength class, 0-2, compared between two girls
+                          with a random draw (0xBE330)
+     +0x13 byte           percent chance of her harder serve (0x17740)
+   The profile shows four of them (the user's choice): POWER the strength
+   class, SERVE the hard-serve chance, REACH how far she goes for a ball,
+   SPEED the zone she covers. The names are a reading of that code, not the
+   game's own words. */
+enum { GIRL_TABLE = 0x002BDAF8u, GIRL_RECORD = 20 };
+
+static float girl_field(uint8_t girl, unsigned stat)
+{
+    const uint8_t *record = recomp_memory(GIRL_TABLE + girl * GIRL_RECORD, GIRL_RECORD);
+    float value;
+
+    switch (stat) {
+    case ARCADE_UI_POWER: return (float)record[0x12];
+    case ARCADE_UI_SERVE: return (float)record[0x13];
+    case ARCADE_UI_REACH: memcpy(&value, record + 0x0C, sizeof value); return value;
+    default: memcpy(&value, record + 0x04, sizeof value); return value;
+    }
+}
+
+/* 0-10 across the eight girls for each rating; a girl at the bottom of a
+   rating still gets 2 so no bar is empty. */
+static bool girl_ratings(uint8_t girl, uint8_t rating[ARCADE_UI_STATS])
+{
+    if (girl >= ARCADE_GIRLS) return false;
+    for (unsigned stat = 0; stat < ARCADE_UI_STATS; ++stat) {
+        float low = girl_field(0u, stat), high = low;
+        const float value = girl_field(girl, stat);
+
+        for (uint8_t other = 1u; other < ARCADE_GIRLS; ++other) {
+            const float field = girl_field(other, stat);
+
+            if (field < low) low = field;
+            if (field > high) high = field;
+        }
+        if (!(value == value) || !(high >= low)) return false; /* not the table expected */
+        rating[stat] = high > low ? (uint8_t)(2.5f + 8.0f * (value - low) / (high - low)) : 5u;
+    }
+    return true;
+}
+
 /* ---- Overlay ---------------------------------------------------------------- */
 
 static const char *girl_name(uint8_t girl)
@@ -813,11 +865,13 @@ static ArcadeUiScreen pick_screen(uint8_t scene)
     switch (run.state) {
     case ARCADE_ATTRACT:
         /* The score and unlock pages only over the island fly-around; the
-           attract movie gets the blinking coin prompt alone (the title
-           page). Each fly-around starts on the title page. */
+           attract movie and the CPU match demo (scene 2) get the blinking
+           coin prompt alone (the title page). Each fly-around starts on the
+           title page. */
         if (scene != SCENE_TITLE) {
             attract_frame = 0u;
-            return scene == SCENE_MENU || scene == SCENE_ATTRACT_MOVIE ? ARCADE_UI_TITLE : ARCADE_UI_NONE;
+            return scene == SCENE_MENU || scene == SCENE_ATTRACT_MOVIE || scene == SCENE_ATTRACT ? ARCADE_UI_TITLE
+                                                                                             : ARCADE_UI_NONE;
         }
         return attract_page();
     case ARCADE_SELECT:
@@ -876,6 +930,7 @@ static void show(uint8_t scene)
         view.seconds_total = PICK_SECONDS;
         view.seconds_left = pick_seconds_left();
         view.cover = true; /* the main menu behind is not part of the look */
+        view.ratings_known = girl_ratings(pick_cursor, view.rating);
     }
     if (cast.valid) {
         view.opponent[0] = cast.girl[0];
@@ -915,6 +970,28 @@ static void show(uint8_t scene)
 }
 
 /* ---- Frame -------------------------------------------------------------------- */
+
+/* RECOMP_ARCADE_COIN_FILE names a file whose appearance counts as one coin:
+   arcade mode removes it and holds the coin switch closed for that frame.
+   Scripted runs use it, since the coin key needs the focused window. */
+static bool coin_file(void)
+{
+    static const char *path;
+    static bool read;
+    FILE *file;
+
+    if (!read) {
+        const char *value = getenv("RECOMP_ARCADE_COIN_FILE");
+
+        read = true;
+        path = value != NULL && value[0] != '\0' ? value : NULL;
+    }
+    if (path == NULL || (frames % 4u) != 0u || (file = fopen(path, "rb")) == NULL) return false;
+    fclose(file);
+    remove(path);
+    fprintf(stderr, "[arcade] coin from %s\n", path);
+    return true;
+}
 
 static void name_entry(void)
 {
@@ -988,7 +1065,7 @@ void recomp_arcade_frame(void)
     auto_buttons = 0u;
     auto_a = false;
     scene = mem8(SCENE);
-    if (arcade_coin_sample(&coins, &config, recomp_input_host_key(RECOMP_INPUT_HOST_KEY_COIN),
+    if (arcade_coin_sample(&coins, &config, recomp_input_host_key(RECOMP_INPUT_HOST_KEY_COIN) || coin_file(),
                            frames * (1000u / FPS))) {
         save_progress();
     }

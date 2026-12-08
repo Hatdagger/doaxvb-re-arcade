@@ -145,8 +145,8 @@ EXPORT void preview_init(void)
 /* Invented ratings, so the profile has something to show; the game's own
    figures replace them in the runtime. */
 static const uint8_t invented_ratings[ARCADE_GIRLS][ARCADE_UI_STATS] = {
-    {7, 9, 8, 4, 5, 7}, {6, 7, 4, 7, 9, 8}, {8, 6, 5, 8, 6, 5}, {6, 6, 5, 9, 7, 6},
-    {5, 8, 6, 6, 9, 9}, {7, 8, 7, 5, 6, 6}, {9, 7, 8, 5, 5, 7}, {6, 9, 6, 4, 8, 7}};
+    {7, 9, 4, 5}, {6, 7, 7, 9}, {8, 6, 8, 6}, {6, 6, 9, 7},
+    {5, 8, 6, 9}, {7, 8, 5, 6}, {9, 7, 5, 5}, {6, 9, 4, 8}};
 
 /* Fills the parts of the view that mirror the model. */
 static void sync_view(void)
