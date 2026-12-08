@@ -26,17 +26,6 @@ static bool shows(const char *wanted)
     return false;
 }
 
-/* True when some text item contains `part`. */
-static bool shows_part(const char *part)
-{
-    for (uint32_t i = 0u; i < canvas.count; ++i) {
-        if (canvas.item[i].kind == RECOMP_CANVAS_TEXT && strstr(recomp_canvas_text(&canvas, &canvas.item[i]), part) != NULL) {
-            return true;
-        }
-    }
-    return false;
-}
-
 static unsigned clip_depth_at_end(void)
 {
     int depth = 0;
@@ -122,7 +111,8 @@ int main(void)
                 check(it->y > -60.0f && it->y < 480.0f && it->x > -100.0f && it->x < 740.0f, "text stays on screen");
             }
         }
-        check(screen == ARCADE_UI_NONE || canvas.count != 0u, "every screen draws something");
+        /* The title blinks its only item, so it may be empty on a frame. */
+        check(screen == ARCADE_UI_NONE || screen == ARCADE_UI_TITLE || canvas.count != 0u, "every screen draws something");
     }
 
     /* The attract screens ask for a coin, or START once there is a credit;
@@ -131,11 +121,15 @@ int main(void)
     view.frame = 72u;
     arcade_ui_draw(&view, &canvas);
     check(shows("INSERT COIN") && !shows("PUSH START"), "no credit: INSERT COIN");
-    check(shows("CREDIT 0"), "credits are shown");
-    check(shows_part("1,840,000"), "the title shows the best score");
+    check(canvas.count == 1u, "the title shows the coin prompt and nothing else");
+    view.frame = 36u;
+    arcade_ui_draw(&view, &canvas);
+    check(canvas.count == 0u, "the coin prompt blinks");
+    view.frame = 72u;
     view.credits = 2u;
     arcade_ui_draw(&view, &canvas);
     check(shows("PUSH START") && !shows("INSERT COIN"), "a credit: PUSH START");
+    view.screen = ARCADE_UI_CONTINUE;
     view.free_play = true;
     arcade_ui_draw(&view, &canvas);
     check(shows("FREE PLAY"), "free play is shown");
@@ -156,6 +150,11 @@ int main(void)
     view.cursor = 5u;
     arcade_ui_draw(&view, &canvas);
     check(shows("CHOOSE YOUR PARTNER") && shows("Hitomi") && shows("YOU"), "the partner pick marks the player's girl");
+
+    view.screen = ARCADE_UI_MATCH;
+    arcade_ui_draw(&view, &canvas);
+    check(shows("615,000") && shows("R5/8"), "the match shows the score and the round");
+    for (uint32_t i = 0u; i < canvas.count; ++i) check(canvas.item[i].kind == RECOMP_CANVAS_TEXT, "the match tag has no backing");
 
     view.screen = ARCADE_UI_ROUND_INTRO;
     view.frame = 60u;

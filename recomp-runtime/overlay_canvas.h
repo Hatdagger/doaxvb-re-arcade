@@ -69,6 +69,9 @@ typedef enum RecompCanvasFlag {
     /* A fill that runs past the 4:3 space to the window's left and right
        edges, such as a banner or a dimmed backdrop. */
     RECOMP_CANVAS_FULL_WIDTH = 1u << 0,
+    /* Placed from the window's right edge rather than the 4:3 space's:
+       x keeps its distance from 640 as a distance from the window's edge. */
+    RECOMP_CANVAS_ANCHOR_RIGHT = 1u << 1,
 } RecompCanvasFlag;
 
 typedef enum RecompCanvasSprite {

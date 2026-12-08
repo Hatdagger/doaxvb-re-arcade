@@ -66,7 +66,7 @@ enum {
 
 /* The game scene behind each screen, for the page to sketch. */
 enum {
-    SCENE_NONE = 0, SCENE_ISLAND, SCENE_AIRPLANE, SCENE_COURT, SCENE_POOL, SCENE_CASINO, SCENE_BEACH,
+    SCENE_NONE = 0, SCENE_ISLAND, SCENE_AIRPLANE, SCENE_COURT, SCENE_POOL, SCENE_CASINO, SCENE_BEACH, SCENE_MOVIE,
 };
 
 enum { FPS = 60, CONTINUE_SECONDS = 10, PICK_SECONDS = 20, NAME_SECONDS = 30, BET_SECONDS = 15 };
@@ -256,9 +256,14 @@ static void settle_bet(void)
     view.seconds_total = 0u;
 }
 
+/* The attract loop: a movie with nothing over it, then over the island
+   fly-around the title, the high scores and one girl's unlock grid. */
+enum { PREVIEW_MOVIE = 99, MOVIE_FRAMES = 600 };
+
 static void attract_next(void)
 {
-    attract_page = (uint8_t)((attract_page + 1u) % 3u);
+    attract_page = (uint8_t)((attract_page + 1u) % 4u);
+    if (attract_page == 3u) go(ARCADE_UI_NONE, 0u);
     if (attract_page == 0u) go(ARCADE_UI_TITLE, 0u);
     if (attract_page == 1u) go(ARCADE_UI_HIGH_SCORES, 0u);
     if (attract_page == 2u) {
@@ -290,6 +295,7 @@ static void operator_change(int direction)
 static void step(void)
 {
     switch (view.screen) {
+    case ARCADE_UI_NONE:
     case ARCADE_UI_TITLE:
     case ARCADE_UI_HIGH_SCORES:
     case ARCADE_UI_UNLOCKS:
@@ -308,7 +314,9 @@ static void step(void)
         } else {
             select_frames = 0u;
         }
-        if (view.frame >= (view.screen == ARCADE_UI_UNLOCKS ? 720u : 480u)) attract_next();
+        if (view.frame >= (view.screen == ARCADE_UI_UNLOCKS ? 720u : view.screen == ARCADE_UI_NONE ? MOVIE_FRAMES : 480u)) {
+            attract_next();
+        }
         break;
     case ARCADE_UI_PICK_GIRL:
     case ARCADE_UI_PICK_PARTNER: {
@@ -442,6 +450,7 @@ EXPORT void preview_jump(uint32_t screen)
         view.cleared = true;
         break;
     case ARCADE_UI_OPERATOR: view.cursor = 0u; go(ARCADE_UI_OPERATOR, 0u); break;
+    case PREVIEW_MOVIE: attract_page = 3u; arcade_run_reset(&run); go(ARCADE_UI_NONE, 0u); break;
     case ARCADE_UI_UNLOCKS: attract_page = 2u; go(ARCADE_UI_UNLOCKS, 0u); break;
     case ARCADE_UI_HIGH_SCORES: attract_page = 1u; go(ARCADE_UI_HIGH_SCORES, 0u); view.highlight = -1; break;
     default: attract_page = 0u; arcade_run_reset(&run); go(ARCADE_UI_TITLE, 0u); break;
@@ -459,6 +468,7 @@ EXPORT uint32_t preview_scene(void)
     case ARCADE_UI_BONUS_HOPPING: return SCENE_POOL;
     case ARCADE_UI_BONUS_BET: case ARCADE_UI_BONUS_PAYOUT: return SCENE_CASINO;
     case ARCADE_UI_NAME_ENTRY: case ARCADE_UI_GAME_OVER: return SCENE_BEACH;
+    case ARCADE_UI_NONE: return SCENE_MOVIE;
     default: return SCENE_NONE;
     }
 }

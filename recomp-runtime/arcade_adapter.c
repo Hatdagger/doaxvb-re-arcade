@@ -691,7 +691,8 @@ static uint32_t ui_frame, attract_frame;
 static uint8_t unlock_girl;
 static RecompCanvas canvas;
 
-/* Title, high scores and one girl's unlock grid in turn. */
+/* Over the island fly-around: the title, high scores and one girl's unlock
+   grid in turn. */
 static ArcadeUiScreen attract_page(void)
 {
     const uint32_t cycle = ATTRACT_TITLE_FRAMES + ATTRACT_SCORES_FRAMES + ATTRACT_UNLOCKS_FRAMES;
@@ -707,6 +708,12 @@ static ArcadeUiScreen pick_screen(uint8_t scene)
 {
     switch (run.state) {
     case ARCADE_ATTRACT:
+        /* Only over the island fly-around; the logos and attract movies
+           play untouched. Each fly-around starts on the title page. */
+        if (scene != SCENE_TITLE) {
+            attract_frame = 0u;
+            return scene == SCENE_MENU ? ARCADE_UI_TITLE : ARCADE_UI_NONE;
+        }
         return attract_page();
     case ARCADE_MATCH:
         if (scene != SCENE_MATCH) return ARCADE_UI_NONE;
@@ -734,7 +741,14 @@ static void show(uint8_t scene)
     if (screen == ARCADE_UI_NONE) {
         recomp_canvas_clear(&canvas);
         recomp_overlay_canvas_publish(&canvas);
-        show_text(scene);
+        if (run.state == ARCADE_ATTRACT) {
+            /* A movie is playing: nothing over it at all. */
+            RecompOverlayText text;
+            recomp_overlay_clear(&text);
+            recomp_overlay_publish(&text);
+        } else {
+            show_text(scene);
+        }
         return;
     }
 

@@ -136,11 +136,11 @@ window after the game's frame, so the game never reads it back.
 
 | Screen | Behind it | Layout |
 | --- | --- | --- |
-| Title | island fly-around (scene 4) | coin prompt ribbon, best score, credits; no press-start text without a credit |
+| Title | island fly-around (scene 4) | only INSERT COIN (PUSH START with a credit) blinking at the bottom centre, no backing |
 | High scores | island, dimmed | full panel: rank, name, player & partner, rounds, score |
 | Unlock grid | island, dimmed | one girl a page, her suits in a scrolling grid, owned / total |
 | Pick girl, pick partner | airplane window (place 0) | step badge, timer, row of eight cards, the girl's name large |
-| Round intro, match tag | court | ROUND n / FINAL ROUND, points to win, opponents, round pips |
+| Round intro, match tag | court | ROUND n / FINAL ROUND, points to win, opponents, round pips; in play the run's score at the top centre and R n/8 in the window's top right corner, no backing |
 | Round clear | court | prize and score counting up, new swimsuit card |
 | Continue | court, dimmed | countdown ring, INSERT COIN / PUSH START |
 | Hopping bonus | pool (place 16) | Nice Points, Clear Points (none after a fall), bonus, score |
@@ -148,7 +148,7 @@ window after the game's frame, so the game never reads it back.
 | Name entry, game over | beach after the ending | rank, score, three letter boxes; the girl stays visible in the middle |
 | Operator | none | coins per credit, free play, continue time, suits per round, resets, bookkeeping |
 
-No screen offers quit or back-out. Portraits and swimsuit icons are sprite
+The attract pages show only while the island flies around; the logos and attract movies play with no overlay at all, and each fly-around starts on the title page. No screen offers quit or back-out. Portraits and swimsuit icons are sprite
 slots: until their textures are mapped from the user's disc, the painter
 draws a coloured disc or tile. The canvas text uses a system font
 (`RECOMP_OVERLAY_FONT`, `RECOMP_OVERLAY_FONT_DISPLAY` override it) until

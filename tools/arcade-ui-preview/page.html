@@ -53,7 +53,7 @@ h2{font:800 22px/1.2 "M PLUS Rounded 1c",sans-serif;margin:0 0 10px}
 <body>
 <div class="band">
   <h1>Arcade overlay menus</h1>
-  <p class="lede">Every screen here is drawn by the runtime's own overlay code, compiled for the browser. Insert a coin, press START and play a run. The backdrops are sketches standing in for the live game scenes that will run behind each overlay.</p>
+  <p class="lede">The attract loop now plays a movie with nothing over it, then shows the coin prompt, high scores and unlock grid over the island fly-around. Every screen here is drawn by the runtime's own overlay code, compiled for the browser. Insert a coin, press START and play a run. The backdrops are sketches standing in for the live game scenes that will run behind each overlay.</p>
 </div>
 <div class="band" style="padding-top:0">
   <div class="cab">
@@ -94,8 +94,8 @@ h2{font:800 22px/1.2 "M PLUS Rounded 1c",sans-serif;margin:0 0 10px}
 <script>
 {
 const WASM = "@@WASM_BASE64@@";
-const SCREENS = [[1,"Title"],[2,"High scores"],[3,"Unlock grid"],[4,"Pick girl"],[5,"Pick partner"],[6,"Round intro"],[7,"Match tag"],[8,"Round clear"],[9,"Continue"],[10,"Hopping bonus"],[11,"Casino bet"],[13,"Name entry"],[15,"Operator"]];
-const SCENES = ["no game scene (operator menu)","the island fly-around","the airplane window (vacation girl select)","the volleyball court","the pool (Hopping Game)","the casino","the beach after the ending"];
+const SCREENS = [[99,"Attract movie"],[1,"Title"],[2,"High scores"],[3,"Unlock grid"],[4,"Pick girl"],[5,"Pick partner"],[6,"Round intro"],[7,"Match tag"],[8,"Round clear"],[9,"Continue"],[10,"Hopping bonus"],[11,"Casino bet"],[13,"Name entry"],[15,"Operator"]];
+const SCENES = ["no game scene (operator menu)","the island fly-around","the airplane window (vacation girl select)","the volleyball court","the pool (Hopping Game)","the casino","the beach after the ending","an attract movie (no overlay at all)"];
 const cv = document.getElementById("screen"), g = cv.getContext("2d");
 const W = cv.width, H = cv.height, S = H / 480, OX = (W - 640 * S) / 2;
 const status = document.getElementById("status"), sceneEl = document.getElementById("scene");
@@ -159,6 +159,7 @@ function paint() {
     const x = f(0), y = f(1), w = f(2), h = f(3), sz = f(4), sw = f(5);
     const c = dv.getUint32(p + 36, true), c2 = dv.getUint32(p + 40, true);
     const str = to === 0xffff ? "" : cstr(text + to);
+    const X = flags & 2 ? (v => W - (640 - v) * S) : (v => OX + v * S);
     if (kind === 0) {
       const px = flags & 1 ? 0 : X(x), pw = flags & 1 ? W : w * S;
       const gr = g.createLinearGradient(0, Y(y), 0, Y(y + h)); gr.addColorStop(0, rgba(c)); gr.addColorStop(1, rgba(c2));
@@ -253,6 +254,13 @@ function scene(id, t) {
     g.lineWidth = 14; g.strokeStyle = "#c9a04a"; g.stroke();
     for (let i = 0; i < 5; i++) { const cx = W * (.33 + i * .085), cy = H * .72; g.save(); g.translate(cx, cy); g.rotate((i - 2) * .08); rr(-34, -48, 68, 96, 8); g.fillStyle = "#fff"; g.fill(); g.fillStyle = i % 2 ? "#d0213f" : "#222"; g.font = "800 28px Nunito"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("AKQJ9"[i], 0, 0); g.restore(); }
     for (let i = 0; i < 12; i++) { g.fillStyle = `rgba(255,220,140,${.15 + .1 * Math.sin(t * 2 + i)})`; g.beginPath(); g.arc(W * (i + .5) / 12, H * .08, 18, 0, 7); g.fill(); }
+  } else if (id === 7) {
+    g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+    const k = (t * .05) % 1, hue = 190 + 30 * Math.sin(t * .3);
+    g.fillStyle = lin(H * .1, H * .9, [`hsl(${hue},70%,55%)`, `hsl(${hue + 20},60%,30%)`]); g.fillRect(0, H * .1, W, H * .8);
+    for (let i = 0; i < 9; i++) { g.fillStyle = `rgba(255,255,255,${.06 + .04 * (i % 3)})`; g.beginPath(); g.arc(((i * 173 + t * 60 * (1 + i % 2)) % (W + 300)) - 150, H * (.25 + (i % 5) * .12), 60 + i * 9, 0, 7); g.fill(); }
+    g.fillStyle = "rgba(255,255,255,.55)"; g.font = "700 22px Nunito"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText("The game's attract movie plays here, with no overlay", W / 2, H / 2 + Math.sin(k * 6.28) * 0);
   } else if (id === 6) {
     g.fillStyle = lin(0, H * .5, ["#3a2d6b", "#f08a5a", "#ffd39a"]); g.fillRect(0, 0, W, H);
     g.fillStyle = "rgba(255,220,150,.95)"; g.beginPath(); g.arc(W * .5, H * .5, 70, Math.PI, 0); g.fill();
