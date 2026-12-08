@@ -788,58 +788,93 @@ static const char *casino_name(uint8_t casino)
     return casino == ARCADE_UI_ROULETTE ? "ROULETTE" : "BLACKJACK";
 }
 
+/* The casino bonus: the run's score is the stake, all on one hand or
+   split into three hands played in turn (cursor 0 or 1). */
 static void draw_bet(RecompCanvas *c, const ArcadeUiView *v)
 {
     bonus_banner(c, v, casino_name(v->casino));
     const float a = ease(v->frame, 16u, 20u);
-    const float x = 140.0f, y = 150.0f, w = 360.0f, h = 248.0f;
-    panel(c, x, y, w, h, a);
-    ink(c, SCREEN_W * 0.5f, y + 18.0f, 17.0f, RECOMP_CANVAS_CENTER, with_alpha(SEA, a), "PLACE YOUR BET");
     Line line;
     line_clear(&line);
-    put_number(&line, v->bet);
-    const bool can_up = v->bet < v->score, can_down = v->bet > 0u;
-    recomp_canvas_arrow(c, SCREEN_W * 0.5f - 12.0f, y + 48.0f, 24.0f, 14.0f, RECOMP_CANVAS_UP,
-        with_alpha(can_up ? CORAL : 0x40000000u, a));
-    recomp_canvas_text_at(c, SCREEN_W * 0.5f, y + 66.0f, 44.0f, RECOMP_CANVAS_CENTER, RECOMP_CANVAS_FONT_DISPLAY,
-        with_alpha(INK, a), NONE, line.text);
-    recomp_canvas_arrow(c, SCREEN_W * 0.5f - 12.0f, y + 118.0f, 24.0f, 14.0f, RECOMP_CANVAS_DOWN,
-        with_alpha(can_down ? CORAL : 0x40000000u, a));
-    /* How much of the score is on the table. */
-    const float bar_x = x + 30.0f, bar_w = w - 60.0f, part = v->score != 0u ? (float)v->bet / (float)v->score : 0.0f;
-    recomp_canvas_fill(c, bar_x, y + 148.0f, bar_w, 10.0f, 5.0f, with_alpha(0x40001830u, a), with_alpha(0x40001830u, a));
-    recomp_canvas_fill(c, bar_x, y + 148.0f, bar_w * (part > 1.0f ? 1.0f : part), 10.0f, 5.0f, with_alpha(GOLD, a),
-        with_alpha(0xFFF08A1Fu, a));
-    line_clear(&line);
-    put_number(put(&line, "MAX "), v->score);
-    put(&line, "  (YOUR SCORE)");
-    ink(c, SCREEN_W * 0.5f, y + 166.0f, 13.0f, RECOMP_CANVAS_CENTER, with_alpha(INK, a), line.text);
-    recomp_canvas_fill(c, x + 30.0f, y + 194.0f, w - 60.0f, 30.0f, 15.0f, with_alpha(0xFFDFF7EAu, a), with_alpha(0xFFC6EFD9u, a));
-    ink(c, SCREEN_W * 0.5f, y + 201.0f, 14.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFF1E7F4Fu, a),
+    put_number(put(&line, "YOUR STAKE: YOUR SCORE  "), v->score);
+    text(c, SCREEN_W * 0.5f, 158.0f, 16.0f, RECOMP_CANVAS_CENTER, with_alpha(WHITE, a), line.text);
+
+    static const char *const titles[2] = {"ALL ON ONE HAND", "SPLIT INTO THREE"};
+    static const char *const notes[2] = {"One hand: win big or nothing", "Three hands, played in turn"};
+    for (unsigned k = 0u; k < 2u; ++k) {
+        const bool here = v->cursor == k;
+        const float ca = ease(v->frame, 20u + k * 6u, 18u);
+        const float w = 220.0f, h = 168.0f, x = k == 0u ? SCREEN_W * 0.5f - w - 14.0f : SCREEN_W * 0.5f + 14.0f;
+        const float y = 190.0f - (here ? 6.0f + 2.0f * pulse(v->frame, 50u) : 0.0f) + (1.0f - ca) * 30.0f;
+        recomp_canvas_fill(c, x + 3.0f, y + 5.0f, w, h, 14.0f, with_alpha(SHADE, ca), with_alpha(SHADE, ca));
+        recomp_canvas_fill(c, x, y, w, h, 14.0f, with_alpha(here ? 0xFFFFFFFFu : 0xE8F4FBFFu, ca),
+            with_alpha(here ? 0xFFFFE9C2u : 0xE8C8EAF6u, ca));
+        recomp_canvas_fill(c, x, y, w, 36.0f, 14.0f, with_alpha(here ? CORAL : SEA, ca), with_alpha(here ? CORAL : SEA, ca));
+        recomp_canvas_fill(c, x, y + 22.0f, w, 14.0f, 0.0f, with_alpha(here ? CORAL : SEA, ca),
+            with_alpha(here ? CORAL : SEA, ca));
+        heading(c, x + w * 0.5f, y + 8.0f, 17.0f, RECOMP_CANVAS_CENTER, with_alpha(WHITE, ca), titles[k]);
+        /* The stake of each hand, and chips for the hands. */
+        const unsigned hands = k == 0u ? 1u : 3u;
+        for (unsigned h_i = 0u; h_i < hands; ++h_i) {
+            const float cx = x + w * 0.5f + ((float)h_i - (float)(hands - 1u) * 0.5f) * 34.0f;
+            recomp_canvas_arc(c, cx, y + 62.0f, 13.0f, 0.0f, 1.0f, with_alpha(GOLD, ca));
+            recomp_canvas_arc(c, cx, y + 62.0f, 9.0f, 2.0f, 1.0f, with_alpha(WHITE, ca));
+        }
+        line_clear(&line);
+        put_number(&line, v->score / hands);
+        if (hands > 1u) put(&line, " x3");
+        recomp_canvas_text_at(c, x + w * 0.5f, y + 86.0f, 28.0f, RECOMP_CANVAS_CENTER, RECOMP_CANVAS_FONT_DISPLAY,
+            with_alpha(INK, ca), NONE, line.text);
+        ink(c, x + w * 0.5f, y + 128.0f, 12.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFF3A5A7Au, ca), notes[k]);
+        if (here) recomp_canvas_frame(c, x - 2.0f, y - 2.0f, w + 4.0f, h + 4.0f, 16.0f, 3.0f, with_alpha(CORAL, ca));
+    }
+    recomp_canvas_fill(c, SCREEN_W * 0.5f - 160.0f, 384.0f, 320.0f, 30.0f, 15.0f, with_alpha(0xFFDFF7EAu, a),
+        with_alpha(0xFFC6EFD9u, a));
+    ink(c, SCREEN_W * 0.5f, 391.0f, 14.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFF1E7F4Fu, a),
         "A LOSS NEVER COSTS YOUR SCORE");
-    if (v->seconds_total != 0u) countdown_ring(c, x + w - 4.0f, y + 6.0f, 22.0f, v->seconds_left, v->seconds_total, v->frame);
+    if (v->seconds_total != 0u) countdown_ring(c, SCREEN_W - 50.0f, 150.0f, 24.0f, v->seconds_left, v->seconds_total, v->frame);
 }
 
+/* One hand's result; with three hands, which one and the running total. */
 static void draw_payout(RecompCanvas *c, const ArcadeUiView *v)
 {
     bonus_banner(c, v, casino_name(v->casino));
     const float a = ease(v->frame, 10u, 20u);
     const bool won = v->payout != 0u;
-    const float x = 150.0f, y = 160.0f, w = 340.0f, h = 200.0f;
+    const unsigned hands = v->hands > 1u ? v->hands : 1u;
+    const float x = 150.0f, y = 160.0f, w = 340.0f, h = hands > 1u ? 236.0f : 200.0f;
     panel(c, x, y, w, h, a);
-    heading(c, SCREEN_W * 0.5f, y + 18.0f, 40.0f, RECOMP_CANVAS_CENTER, with_alpha(won ? GOLD : WHITE, a),
-        won ? "YOU WIN!" : "NO LUCK");
     Line line;
+    if (hands > 1u) {
+        /* Hand pips: played ones filled, this one ringed. */
+        for (unsigned k = 0u; k < hands; ++k) {
+            const float px = SCREEN_W * 0.5f + ((float)k - (float)(hands - 1u) * 0.5f) * 26.0f;
+            const bool played = k + 1u <= v->hand;
+            recomp_canvas_arc(c, px, y - 14.0f, 8.0f, played ? 0.0f : 2.0f, 1.0f, with_alpha(played ? GOLD : WHITE, a));
+            if (k + 1u == v->hand) recomp_canvas_arc(c, px, y - 14.0f, 12.0f, 2.0f, 1.0f, with_alpha(CORAL, a));
+        }
+        line_clear(&line);
+        put_plain(put(put_plain(put(&line, "HAND "), v->hand), " / "), hands);
+        ink(c, SCREEN_W * 0.5f, y + 10.0f, 14.0f, RECOMP_CANVAS_CENTER, with_alpha(SEA, a), line.text);
+    }
+    const float top = hands > 1u ? y + 14.0f : y;
+    heading(c, SCREEN_W * 0.5f, top + 18.0f, 40.0f, RECOMP_CANVAS_CENTER, with_alpha(won ? GOLD : WHITE, a),
+        won ? "YOU WIN!" : "NO LUCK");
     line_clear(&line);
     if (won) {
         put_number(put(&line, "+"), count_up(v->payout, v->frame, 30u, 50u));
-        ink(c, SCREEN_W * 0.5f, y + 76.0f, 34.0f, RECOMP_CANVAS_CENTER, with_alpha(CORAL, a), line.text);
+        ink(c, SCREEN_W * 0.5f, top + 76.0f, 34.0f, RECOMP_CANVAS_CENTER, with_alpha(CORAL, a), line.text);
     } else {
-        ink(c, SCREEN_W * 0.5f, y + 84.0f, 17.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFF1E7F4Fu, a), "YOUR SCORE IS SAFE");
+        ink(c, SCREEN_W * 0.5f, top + 84.0f, 17.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFF1E7F4Fu, a), "YOUR SCORE IS SAFE");
+    }
+    if (hands > 1u) {
+        line_clear(&line);
+        put_number(put(&line, "+"), v->bonus_total);
+        value_row(c, x, w, top + 126.0f, a, "BONUS SO FAR", line.text, v->bonus_total != 0u ? CORAL : GREY, false);
     }
     line_clear(&line);
     put_number(&line, v->score);
-    value_row(c, x, w, y + 140.0f, a, "SCORE", line.text, INK, false);
+    value_row(c, x, w, top + (hands > 1u ? 162.0f : 140.0f), a, "SCORE", line.text, INK, false);
 }
 
 /* ---- The end of a run ------------------------------------------------------------ */

@@ -205,11 +205,29 @@ int main(void)
 
     view.screen = ARCADE_UI_BONUS_BET;
     arcade_ui_draw(&view, &canvas);
-    check(shows("62,000") && shows("A LOSS NEVER COSTS YOUR SCORE"), "the bet screen");
+    check(shows("ALL ON ONE HAND") && shows("SPLIT INTO THREE") && shows("A LOSS NEVER COSTS YOUR SCORE"),
+        "the casino offers one hand or three");
+    {
+        const uint32_t was = view.score;
+        view.score = 600000u;
+        arcade_ui_draw(&view, &canvas);
+        check(shows("600,000") && shows("200,000 x3"), "the stake is the score, whole or in thirds");
+        view.score = was;
+    }
     view.screen = ARCADE_UI_BONUS_PAYOUT;
     view.payout = 0u;
+    view.hands = 1u;
     arcade_ui_draw(&view, &canvas);
-    check(shows("YOUR SCORE IS SAFE"), "a lost hand keeps the score");
+    check(shows("YOUR SCORE IS SAFE") && !shows("BONUS SO FAR"), "a lost hand keeps the score");
+    view.hands = 3u;
+    view.hand = 2u;
+    view.payout = 200000u;
+    view.bonus_total = 200000u;
+    view.frame = 200u;
+    arcade_ui_draw(&view, &canvas);
+    check(shows("HAND 2 / 3") && shows("BONUS SO FAR") && shows("+200,000"), "a split hand shows its count and total");
+    view.hands = 0u;
+    view.hand = 0u;
 
     view.screen = ARCADE_UI_NAME_ENTRY;
     view.cleared = true;
