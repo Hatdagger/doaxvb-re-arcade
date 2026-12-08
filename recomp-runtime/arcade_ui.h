@@ -120,6 +120,9 @@ typedef struct ArcadeUiView {
     /* Covers the game's screen behind with the overlay's own backdrop,
        for screens shown over a game menu that is not meant to be seen. */
     bool cover;
+    /* A How to Play lesson over the live CPU demo: drawn as a caption that
+       leaves the court in view, not over the drawn court. */
+    bool live;
 
     /* The profile of the girl under the pick cursor: 0..10 a rating, and
        "?" bars while the game's own figures are not read yet. */

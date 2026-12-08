@@ -72,6 +72,12 @@ limiting them to unlocked ones waits for a release.
   descriptors) as plain text, with a note that this edition is unrated:
   8 s at boot, then 6 s between island visits, over the start of the CPU
   demo (or of the island when the demo is off).
+- **How to Play over the demo.** While the CPU demo plays (GAMEPLAY DEMO
+  on), the lessons run as captions over the live match (`view.live`): the
+  serve lesson for 6 s after each point, since a serve comes next, and
+  passing, spiking and the rules in turn, 10 s each, between. Points are
+  read from the team scores 0x4D94FE/FF (not yet checked in the demo). The
+  island pages keep the drawn-court lessons.
 - **Run.** START with a credit opens team select: the player picks a girl,
   her swimsuit and a partner. Then the run's rounds follow, each against a
   new CPU pair on a new court.

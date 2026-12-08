@@ -998,6 +998,34 @@ static uint32_t finale_frames, finale_scores_frames;
    of the CPU demo, or of the island when the demo is off). */
 static uint32_t rating_frames = 8u * 60u;
 static uint8_t rating_scene = 0xFFu;
+/* How to Play over the CPU demo: the serve lesson after each point (a serve
+   comes next), the other lessons in turn between. */
+static uint8_t live_lesson = ARCADE_UI_LESSONS;
+static uint32_t live_frames;
+static uint16_t live_points = 0xFFFFu;
+enum { LIVE_LESSON_FRAMES = 10 * 60, LIVE_SERVE_FRAMES = 6 * 60 };
+
+static ArcadeUiScreen live_lesson_page(void)
+{
+    const uint16_t points = (uint16_t)(*recomp_memory(0x004D94FEu, 1u) + *recomp_memory(0x004D94FFu, 1u));
+
+    if (points != live_points) {
+        const bool scored = live_points != 0xFFFFu && points > live_points;
+
+        live_points = points;
+        if (scored) {
+            live_lesson = 0u; /* the serve */
+            live_frames = LIVE_SERVE_FRAMES;
+        }
+    }
+    if (live_frames == 0u) {
+        /* Pass, spike, rules in turn; the serve has its own moments. */
+        live_lesson = live_lesson >= ARCADE_UI_LESSONS - 1u ? 1u : (uint8_t)(live_lesson + 1u);
+        live_frames = LIVE_LESSON_FRAMES;
+    }
+    --live_frames;
+    return (ArcadeUiScreen)(ARCADE_UI_LESSON_SERVE + live_lesson);
+}
 static uint8_t operator_row;
 static bool service_pressed, service_held; /* F2 went down this frame; is down */
 static uint32_t ui_frame, attract_frame, skip_frames;
@@ -1051,6 +1079,10 @@ static ArcadeUiScreen pick_screen(uint8_t scene)
     if (operator_open) return ARCADE_UI_OPERATOR;
     if (run.state == ARCADE_ATTRACT && finale_frames > 0u) return ARCADE_UI_CREDITS;
     if (run.state == ARCADE_ATTRACT && rating_frames > 0u) return ARCADE_UI_RATING;
+    if (run.state == ARCADE_ATTRACT && scene == SCENE_ATTRACT && config.attract_demo) {
+        attract_frame = 0u; /* the next island visit starts on the title */
+        return live_lesson_page();
+    }
     if (run.state == ARCADE_ATTRACT && finale_scores_frames > 0u) return ARCADE_UI_HIGH_SCORES;
     switch (run.state) {
     case ARCADE_ATTRACT:
@@ -1174,6 +1206,11 @@ static void show(uint8_t scene)
     if (run.state == ARCADE_ATTRACT && ((config.clean_attract && scene == SCENE_ATTRACT_MOVIE) ||
                                         (!config.attract_demo && scene == SCENE_ATTRACT))) {
         view.cover = true;
+    }
+    if (run.state == ARCADE_ATTRACT && scene == SCENE_ATTRACT && screen >= ARCADE_UI_LESSON_SERVE &&
+        screen < ARCADE_UI_LESSON_SERVE + ARCADE_UI_LESSONS) {
+        view.live = true;
+        view.cover = false;
     }
     if (screen == ARCADE_UI_OPERATOR) {
         view.cursor = operator_row;
