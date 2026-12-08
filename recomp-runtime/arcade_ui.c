@@ -190,6 +190,14 @@ static void dim(RecompCanvas *c, float alpha)
     if (item != NULL) item->flags |= RECOMP_CANVAS_FULL_WIDTH;
 }
 
+/* A portrait of any shape: the top-centred part of the picture that fits
+   the box (the user's own are 4:5, so a 4:5 box shows all of it). */
+static void portrait_box(RecompCanvas *c, uint8_t girl, float x, float y, float w, float h, float alpha)
+{
+    char initial[2] = {arcade_ui_girl_name(girl)[0], '\0'};
+    recomp_canvas_sprite(c, RECOMP_CANVAS_SPRITE_GIRL, girl, x, y, w, h, with_alpha(girl_color(girl), alpha), initial);
+}
+
 static void portrait(RecompCanvas *c, uint8_t girl, float x, float y, float size)
 {
     char initial[2] = {arcade_ui_girl_name(girl)[0], '\0'};
@@ -583,14 +591,23 @@ static void draw_pick(RecompCanvas *c, const ArcadeUiView *v, bool partner)
 
     if (v->cursor < ARCADE_GIRLS) draw_profile(c, v);
 
-    /* The girl under the cursor, large, above the row. */
+    /* The girl under the cursor, large: her whole 4:5 portrait filling the
+       space left of the profile, her name across its foot. */
     if (v->cursor < ARCADE_GIRLS) {
-        heading(c, SCREEN_W * 0.5f, 292.0f, 46.0f, RECOMP_CANVAS_CENTER, WHITE, arcade_ui_girl_name(v->cursor));
+        const float pa = ease(v->frame, 4u, 20u);
+        const float pw = 200.0f, ph = 250.0f, px = 118.0f - (1.0f - pa) * 40.0f, py = 84.0f;
+        recomp_canvas_fill(c, px + 5.0f, py + 7.0f, pw, ph, 18.0f, with_alpha(SHADE, pa), with_alpha(SHADE, pa));
+        portrait_box(c, v->cursor, px, py, pw, ph, pa);
+        recomp_canvas_frame(c, px - 2.0f, py - 2.0f, pw + 4.0f, ph + 4.0f, 20.0f, 3.0f,
+            with_alpha(partner ? CORAL : AQUA, pa));
+        const float mid = px + pw * 0.5f;
+        heading(c, mid, py + ph - 58.0f, 40.0f, RECOMP_CANVAS_CENTER, with_alpha(WHITE, pa),
+            arcade_ui_girl_name(v->cursor));
         if (partner && v->girl < ARCADE_GIRLS) {
             Line line;
             line_clear(&line);
             put(put(&line, "with "), arcade_ui_girl_name(v->girl));
-            text(c, SCREEN_W * 0.5f, 340.0f, 16.0f, RECOMP_CANVAS_CENTER, 0xFFFFE3EEu, line.text);
+            text(c, mid, py + ph - 18.0f, 15.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFFFFE3EEu, pa), line.text);
         }
     }
 

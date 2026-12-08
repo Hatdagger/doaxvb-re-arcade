@@ -35,21 +35,23 @@ int main(void)
         }
     }
     uint8_t *rgba = NULL;
-    uint32_t side = 0u;
-    check(recomp_overlay_read_portrait_tga(file, sizeof file, 64u, &rgba, &side), "a plain TGA reads");
-    check(side == 4u, "the square is as wide as the image");
+    uint32_t w = 0u, h = 0u;
+    check(recomp_overlay_read_portrait_tga(file, sizeof file, 64u, 64u, &rgba, &w, &h), "a plain TGA reads");
+    check(w == 4u && h == 6u, "the whole image is kept, not cropped");
     check(rgba != NULL && rgba[0] == 255u && rgba[2] == 0u, "the top row is the image's top");
-    check(rgba != NULL && rgba[(3u * 4u) * 4u + 2u] == 255u, "the bottom of the square is blue");
+    check(rgba != NULL && rgba[(5u * 4u) * 4u + 2u] == 255u, "the bottom row is blue");
     free(rgba);
 
-    check(recomp_overlay_read_portrait_tga(file, sizeof file, 2u, &rgba, &side) && side == 2u, "it scales down");
+    check(recomp_overlay_read_portrait_tga(file, sizeof file, 64u, 3u, &rgba, &w, &h) && w == 2u && h == 3u,
+        "it scales down to fit, keeping its shape");
     check(rgba[0] == 255u && rgba[2] == 0u, "a box of the top rows stays red");
+    check(rgba[(2u * 2u) * 4u + 2u] == 255u, "a box of the bottom rows stays blue");
     free(rgba);
 
     file[2] = 10u; /* RLE: not read */
-    check(!recomp_overlay_read_portrait_tga(file, sizeof file, 64u, &rgba, &side), "compressed TGAs are refused");
+    check(!recomp_overlay_read_portrait_tga(file, sizeof file, 64u, 64u, &rgba, &w, &h), "compressed TGAs are refused");
     file[2] = 2u;
-    check(!recomp_overlay_read_portrait_tga(file, 40u, 64u, &rgba, &side), "a short file is refused");
+    check(!recomp_overlay_read_portrait_tga(file, 40u, 64u, 64u, &rgba, &w, &h), "a short file is refused");
 
     if (failures == 0) printf("overlay tga test passed\n");
     return failures == 0 ? 0 : 1;
