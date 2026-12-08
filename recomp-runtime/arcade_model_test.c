@@ -481,6 +481,7 @@ static int test_file(void)
         config.coins_per_credit = 3;
         config.free_play = true;
         config.clean_attract = false;
+        config.attract_demo = false;
         config.continue_seconds = 20;
         arcade_config_set_rounds(&config, ARCADE_ROUNDS_SHORT);
         arcade_config_set_offered(&config, ARCADE_RUN_SHORT);
@@ -500,14 +501,14 @@ static int test_file(void)
         arcade_config_default(&config);
         arcade_settings_apply(&back.settings, &config);
         CHECK(config.coins_per_credit == 3 && config.free_play && config.continue_seconds == 20);
-        CHECK(!config.clean_attract);
+        CHECK(!config.clean_attract && !config.attract_demo);
         CHECK(config.rounds == ARCADE_ROUNDS_SHORT && config.runs_offered == ARCADE_RUN_SHORT);
         CHECK(config.ladder[2].points_to_win == 7);
         /* Nothing saved: the defaults stand. */
         ArcadeSettings none = {0};
         arcade_config_default(&config);
         arcade_settings_apply(&none, &config);
-        CHECK(config.coins_per_credit == 1 && !config.free_play && config.clean_attract);
+        CHECK(config.coins_per_credit == 1 && !config.free_play && config.clean_attract && config.attract_demo);
         CHECK(config.rounds == ARCADE_ROUNDS_REGULAR && config.runs_offered == ARCADE_RUN_ALL);
     }
 
@@ -515,7 +516,7 @@ static int test_file(void)
 
     /* A version 1 file (no credits) still reads, with no credits. */
     {
-        const size_t v1_body = arcade_progress_size() - 16u - 4u - ARCADE_SUIT_END * ARCADE_NAME_LENGTH - 8u;
+        const size_t v1_body = arcade_progress_size() - 16u - 4u - ARCADE_SUIT_END * ARCADE_NAME_LENGTH - 12u;
         uint8_t *old = malloc(arcade_progress_size());
         uint32_t hash = 2166136261u;
 
