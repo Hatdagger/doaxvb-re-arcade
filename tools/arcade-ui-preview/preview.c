@@ -113,15 +113,16 @@ static void seed_scores(void)
     }
 }
 
-/* Invented catalogue: 30 suits every girl can wear, then 6 of each girl's own. */
+/* Invented catalogue, about the size of the real one (each girl can wear
+   around 300 suits): 280 every girl can wear, then 6 of each girl's own. */
 static void seed_catalog(void)
 {
-    for (unsigned id = 1u; id <= 30u; ++id) catalog.wear[id] = 0xFFu;
+    for (unsigned id = 1u; id <= 280u; ++id) catalog.wear[id] = 0xFFu;
     for (unsigned g = 0u; g < ARCADE_GIRLS; ++g) {
-        for (unsigned k = 0u; k < 6u; ++k) catalog.wear[31u + g * 6u + k] = (uint8_t)(1u << g);
+        for (unsigned k = 0u; k < 6u; ++k) catalog.wear[281u + g * 6u + k] = (uint8_t)(1u << g);
     }
-    for (unsigned id = 1u; id < 80u; ++id) {
-        if (catalog.wear[id] != 0u && next_random() % 3u == 0u) progress.wardrobe.owned[id] = catalog.wear[id];
+    for (unsigned id = 1u; id < ARCADE_SUIT_END; ++id) {
+        if (catalog.wear[id] != 0u && next_random() % 8u == 0u) progress.wardrobe.owned[id] = catalog.wear[id];
     }
 }
 
