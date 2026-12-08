@@ -86,6 +86,10 @@ typedef struct ArcadeUiView {
     uint32_t prize;           /* the prize just won (ROUND_CLEAR) */
     uint16_t new_suit;        /* awarded suit, ARCADE_NO_SUIT for none */
 
+    /* Covers the game's screen behind with the overlay's own backdrop,
+       for screens shown over a game menu that is not meant to be seen. */
+    bool cover;
+
     /* Pickers and countdowns */
     uint8_t cursor;           /* girl under the cursor, or operator row */
     uint8_t seconds_left;     /* pick timer, continue, name entry */

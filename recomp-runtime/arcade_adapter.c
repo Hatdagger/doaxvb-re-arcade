@@ -875,6 +875,7 @@ static void show(uint8_t scene)
         view.cursor = pick_cursor;
         view.seconds_total = PICK_SECONDS;
         view.seconds_left = pick_seconds_left();
+        view.cover = true; /* the main menu behind is not part of the look */
     }
     if (cast.valid) {
         view.opponent[0] = cast.girl[0];
