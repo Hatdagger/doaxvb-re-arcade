@@ -1115,6 +1115,8 @@ static void show(uint8_t scene)
     view.score = run.score;
     view.scores = &progress.scores;
     view.wardrobe = &progress.wardrobe;
+    view.suits_won = run.awarded_count;
+    view.continues = run.continues;
     view.unlocked_by = (const char (*)[ARCADE_NAME_LENGTH])progress.unlocked_by;
     view.catalog = &catalog;
     view.unlock_girl = unlock_girl;
