@@ -401,6 +401,13 @@ static void draw_pick(RecompCanvas *c, const ArcadeUiView *v, bool partner)
     /* The airplane window stays in view: a step badge top left, a timer
        top right, the row of girls along the bottom. */
     const float in = ease(v->frame, 0u, 24u);
+    if (v->cover) {
+        /* A summer sky over the sea in place of the menu behind. */
+        RecompCanvasItem *sky = recomp_canvas_fill(c, 0.0f, 0.0f, SCREEN_W, 300.0f, 0.0f, 0xFF2A8FD8u, 0xFFBFE9FBu);
+        if (sky != NULL) sky->flags |= RECOMP_CANVAS_FULL_WIDTH;
+        RecompCanvasItem *sea = recomp_canvas_fill(c, 0.0f, 300.0f, SCREEN_W, 180.0f, 0.0f, 0xFF7FD6EEu, 0xFF0B5F8Fu);
+        if (sea != NULL) sea->flags |= RECOMP_CANVAS_FULL_WIDTH;
+    }
     recomp_canvas_fill(c, 16.0f - (1.0f - in) * 200.0f, 18.0f, 290.0f, 50.0f, 25.0f, 0xE0FFFFFFu, 0xE0CFF1FBu);
     recomp_canvas_arc(c, 41.0f - (1.0f - in) * 200.0f, 43.0f, 19.0f, 0.0f, 1.0f, partner ? CORAL : AQUA);
     heading(c, 41.0f - (1.0f - in) * 200.0f, 30.0f, 24.0f, RECOMP_CANVAS_CENTER, WHITE, partner ? "2" : "1");
