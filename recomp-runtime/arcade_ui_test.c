@@ -182,7 +182,11 @@ int main(void)
     view.screen = ARCADE_UI_ROUND_CLEAR;
     view.frame = 600u;
     arcade_ui_draw(&view, &canvas);
-    check(shows("+70,000") && shows("615,000") && shows("NEW SWIMSUIT!"), "a round clear counts up to its prize");
+    check(shows("+70,000") && shows("615,000") && shows("NEW SWIMSUIT No.3 for Kasumi & Hitomi"),
+        "a round clear counts up to its prize");
+    for (uint32_t i = 0u; i < canvas.count; ++i) {
+        check(canvas.item[i].y >= 360.0f, "a round clear stays low, clear of the comment and its subtitles");
+    }
 
     view.screen = ARCADE_UI_CONTINUE;
     view.frame = 600u;
