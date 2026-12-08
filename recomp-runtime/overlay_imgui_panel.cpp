@@ -199,12 +199,33 @@ ImU32 blend(uint32_t from, uint32_t to, float t)
     return color(mix(24) | mix(16) | mix(8) | mix(0));
 }
 
-/* The game's rounded panel: its shadow, then the white fill tinted. */
+/* The texture rectangle a 9-slice piece is drawn from. Corners keep the
+   whole piece, inset half a texel so the atlas's neighbours never bleed
+   in; a piece that stretches samples only its middle texel along the
+   stretch, so the mask's own edge shading cannot smear into bands. */
+void slice_uv(const SkinPiece &piece, int row, int column, ImVec2 &uv0, ImVec2 &uv1)
+{
+    const ImVec2 half(ImGui::GetIO().Fonts->TexUvScale.x * 0.5f, ImGui::GetIO().Fonts->TexUvScale.y * 0.5f);
+    uv0 = ImVec2(piece.uv0.x + half.x, piece.uv0.y + half.y);
+    uv1 = ImVec2(piece.uv1.x - half.x, piece.uv1.y - half.y);
+    if (column == 1) uv0.x = uv1.x = (piece.uv0.x + piece.uv1.x) * 0.5f;
+    if (row == 1) uv0.y = uv1.y = (piece.uv0.y + piece.uv1.y) * 0.5f;
+}
+
+/* The game's rounded panel: its shadow, then the white fill tinted. The
+   corners keep the pieces' own size; the edges and centre stretch. The
+   tint runs top to bottom over the whole panel, so the caps and the body
+   share one gradient. */
 void draw_skin_panel(ImDrawList *list, ImVec2 a, ImVec2 b, float sy, uint32_t top, uint32_t bottom)
 {
-    const float border = panel_border * sy;
-    const float xs[4] = {a.x, a.x + border, b.x - border, b.x};
-    const float ys[4] = {a.y, a.y + border, b.y - border, b.y};
+    float left = panel_fill[0].width * sy, right = panel_fill[2].width * sy;
+    float upper = panel_fill[0].height * sy, lower = panel_fill[6].height * sy;
+    if (left <= 0.0f) left = right = upper = lower = panel_border * sy;
+    /* A panel smaller than its corners shrinks them evenly. */
+    const float fit_x = b.x - a.x < left + right ? (b.x - a.x) / (left + right) : 1.0f;
+    const float fit_y = b.y - a.y < upper + lower ? (b.y - a.y) / (upper + lower) : 1.0f;
+    const float xs[4] = {a.x, a.x + left * fit_x, b.x - right * fit_x, b.x};
+    const float ys[4] = {a.y, a.y + upper * fit_y, b.y - lower * fit_y, b.y};
     const float height = b.y - a.y > 0.0f ? b.y - a.y : 1.0f;
     const uint32_t shade = (uint32_t)(((top >> 24) * 0x60u) / 0xffu) << 24;
     list->PushTextureID(ImGui::GetIO().Fonts->TexID);
@@ -214,9 +235,11 @@ void draw_skin_panel(ImDrawList *list, ImVec2 a, ImVec2 b, float sy, uint32_t to
             for (int column = 0; column < 3; ++column) {
                 const SkinPiece &piece = pieces[row * 3 + column];
                 const ImVec2 p0(xs[column], ys[row]), p1(xs[column + 1], ys[row + 1]);
+                ImVec2 uv0, uv1;
+                slice_uv(piece, row, column, uv0, uv1);
                 const ImU32 c0 = pass == 0 ? color(shade) : blend(top, bottom, (p0.y - a.y) / height);
                 const ImU32 c1 = pass == 0 ? color(shade) : blend(top, bottom, (p1.y - a.y) / height);
-                image_quad(list, p0, p1, piece.uv0, piece.uv1, c0, c1);
+                image_quad(list, p0, p1, uv0, uv1, c0, c1);
             }
         }
     }
