@@ -46,9 +46,13 @@ int main(void)
     arcade_ui_format_number(number, 4294967295u);
     check(strcmp(number, "4,294,967,295") == 0, "the largest score fits");
 
-    check(arcade_ui_pick_move(1u, 1, 2u) == 3u, "the pick cursor skips the taken girl");
-    check(arcade_ui_pick_move(0u, -1, ARCADE_NO_GIRL) == 7u, "the pick cursor wraps left");
-    check(arcade_ui_pick_move(7u, 1, 0u) == 1u, "the pick cursor wraps right past the taken girl");
+    /* The row runs Kasumi, Hitomi, Helena, Leifang, Christie, Lisa, Tina, Ayane. */
+    check(arcade_ui_pick_girl_at(0u) == 1u && arcade_ui_pick_girl_at(7u) == 4u, "the row is in character select order");
+    check(arcade_ui_pick_slot_of(6u) == 5u, "Lisa sits in the sixth slot");
+    check(arcade_ui_pick_move(1u, 1, ARCADE_NO_GIRL) == 5u, "right of Kasumi is Hitomi");
+    check(arcade_ui_pick_move(1u, 1, 5u) == 2u, "the pick cursor skips the taken girl");
+    check(arcade_ui_pick_move(1u, -1, ARCADE_NO_GIRL) == 4u, "the pick cursor wraps left to Ayane");
+    check(arcade_ui_pick_move(4u, 1, 1u) == 5u, "the pick cursor wraps right past the taken girl");
 
     check(arcade_ui_bet_step(0u, 1, 615000u) == 62000u, "a bet step is a tenth of the score, rounded");
     check(arcade_ui_bet_step(600000u, 1, 615000u) == 615000u, "a bet stops at the score");
@@ -205,6 +209,15 @@ int main(void)
     view.cleared = true;
     arcade_ui_draw(&view, &canvas);
     check(shows("CONGRATULATIONS!") && shows("RANK 3") && shows("A"), "name entry");
+
+    view.screen = ARCADE_UI_TRANSITION;
+    view.frame = 0u;
+    arcade_ui_draw(&view, &canvas);
+    check(canvas.count == 1u && (canvas.item[0].argb >> 24) == 0u, "a transition starts clear");
+    view.frame = 30u;
+    arcade_ui_draw(&view, &canvas);
+    check(canvas.item[0].argb == 0xFF000000u && (canvas.item[0].flags & RECOMP_CANVAS_FULL_WIDTH) != 0u,
+        "a transition holds opaque black over the whole window");
 
     /* What the game side publishes is what the presenter takes. */
     static RecompCanvas taken;

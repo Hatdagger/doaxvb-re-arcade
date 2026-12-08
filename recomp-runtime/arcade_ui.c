@@ -487,11 +487,12 @@ static void draw_pick(RecompCanvas *c, const ArcadeUiView *v, bool partner)
     const float card_w = 66.0f, card_h = 84.0f, gap = 8.0f;
     const float row_x = (SCREEN_W - (8.0f * card_w + 7.0f * gap)) * 0.5f;
     banner(c, 362.0f, 106.0f, 0x5022B4E6u, 0x900A5A90u, in);
-    for (uint8_t g = 0u; g < ARCADE_GIRLS; ++g) {
-        const float a = ease(v->frame, 6u + g * 3u, 16u);
+    for (unsigned slot = 0u; slot < ARCADE_GIRLS; ++slot) {
+        const uint8_t g = arcade_ui_pick_girl_at(slot);
+        const float a = ease(v->frame, 6u + slot * 3u, 16u);
         const bool here = g == v->cursor, taken = partner && g == v->girl;
         const float lift = here ? 8.0f + 3.0f * pulse(v->frame, 50u) : 0.0f;
-        const float cx = row_x + (float)g * (card_w + gap), cy = 374.0f - lift + (1.0f - a) * 60.0f;
+        const float cx = row_x + (float)slot * (card_w + gap), cy = 374.0f - lift + (1.0f - a) * 60.0f;
         recomp_canvas_fill(c, cx + 2.0f, cy + 4.0f, card_w, card_h, 10.0f, with_alpha(SHADE, a), with_alpha(SHADE, a));
         recomp_canvas_fill(c, cx, cy, card_w, card_h, 10.0f,
             with_alpha(here ? 0xFFFFFFFFu : (taken ? 0xA0B8C4D0u : 0xE8F4FBFFu), a),
@@ -506,7 +507,7 @@ static void draw_pick(RecompCanvas *c, const ArcadeUiView *v, bool partner)
         }
     }
     if (v->cursor < ARCADE_GIRLS) {
-        const float ax = row_x + (float)v->cursor * (card_w + gap) + card_w * 0.5f;
+        const float ax = row_x + (float)arcade_ui_pick_slot_of(v->cursor) * (card_w + gap) + card_w * 0.5f;
         recomp_canvas_arrow(c, ax - 8.0f, 350.0f + 3.0f * pulse(v->frame, 50u), 16.0f, 10.0f, RECOMP_CANVAS_DOWN, CORAL);
     }
 }
@@ -837,6 +838,17 @@ static void draw_operator(RecompCanvas *c, const ArcadeUiView *v)
         "STICK  UP/DOWN: CHOOSE    LEFT/RIGHT: CHANGE    START: OK");
 }
 
+/* ---- Transition --------------------------------------------------------------- */
+
+/* Black over the whole window: fades in over 12 frames, then holds while
+   the game loads behind it. */
+static void draw_transition(RecompCanvas *c, const ArcadeUiView *v)
+{
+    const uint32_t black_now = with_alpha(0xFF000000u, ease(v->frame, 0u, 12u));
+    RecompCanvasItem *black = recomp_canvas_fill(c, 0.0f, 0.0f, SCREEN_W, SCREEN_H, 0.0f, black_now, black_now);
+    if (black != NULL) black->flags |= RECOMP_CANVAS_FULL_WIDTH;
+}
+
 /* ---- Entry points ---------------------------------------------------------------- */
 
 void arcade_ui_view_init(ArcadeUiView *view)
@@ -871,19 +883,35 @@ void arcade_ui_draw(const ArcadeUiView *view, RecompCanvas *canvas)
     case ARCADE_UI_NAME_ENTRY: draw_name_entry(canvas, view); break;
     case ARCADE_UI_GAME_OVER: draw_game_over(canvas, view); break;
     case ARCADE_UI_OPERATOR: draw_operator(canvas, view); break;
+    case ARCADE_UI_TRANSITION: draw_transition(canvas, view); break;
     default: break;
     }
 }
 
+static const uint8_t pick_order[ARCADE_GIRLS] = {1u, 5u, 2u, 3u, 7u, 6u, 0u, 4u};
+
+uint8_t arcade_ui_pick_girl_at(unsigned slot)
+{
+    return pick_order[slot % ARCADE_GIRLS];
+}
+
+unsigned arcade_ui_pick_slot_of(uint8_t girl)
+{
+    for (unsigned slot = 0u; slot < ARCADE_GIRLS; ++slot) {
+        if (pick_order[slot] == girl) return slot;
+    }
+    return 0u;
+}
+
 uint8_t arcade_ui_pick_move(uint8_t cursor, int step, uint8_t taken)
 {
-    if (cursor >= ARCADE_GIRLS) cursor = 0u;
+    if (cursor >= ARCADE_GIRLS) cursor = pick_order[0];
     if (step == 0) return cursor;
     const int dir = step > 0 ? 1 : -1;
-    int at = cursor;
+    int at = (int)arcade_ui_pick_slot_of(cursor);
     for (int tries = 0; tries < ARCADE_GIRLS; ++tries) {
         at = (at + dir + ARCADE_GIRLS) % ARCADE_GIRLS;
-        if (at != taken) return (uint8_t)at;
+        if (pick_order[at] != taken) return pick_order[at];
     }
     return cursor;
 }

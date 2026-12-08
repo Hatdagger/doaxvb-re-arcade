@@ -345,11 +345,16 @@ static void step(void)
                 go(ARCADE_UI_PICK_PARTNER, PICK_SECONDS);
             } else {
                 arcade_run_team(&run, run.girl, view.cursor);
-                start_round();
+                /* Black while the game leaves the title for the court. */
+                go(ARCADE_UI_TRANSITION, 1u);
+                view.seconds_total = 0u;
             }
         }
         break;
     }
+    case ARCADE_UI_TRANSITION:
+        if (clock_out()) start_round();
+        break;
     case ARCADE_UI_ROUND_INTRO:
         if (view.frame >= 170u) {
             go(ARCADE_UI_MATCH, 6u);
@@ -464,6 +469,7 @@ EXPORT void preview_jump(uint32_t screen)
         view.cleared = true;
         break;
     case ARCADE_UI_OPERATOR: view.cursor = 0u; go(ARCADE_UI_OPERATOR, 0u); break;
+    case ARCADE_UI_TRANSITION: go(ARCADE_UI_TRANSITION, 2u); view.seconds_total = 0u; break;
     case PREVIEW_MOVIE: attract_page = 3u; arcade_run_reset(&run); go(ARCADE_UI_TITLE, 0u); movie = true; break;
     case ARCADE_UI_UNLOCKS: attract_page = 2u; go(ARCADE_UI_UNLOCKS, 0u); break;
     case ARCADE_UI_HIGH_SCORES: attract_page = 1u; go(ARCADE_UI_HIGH_SCORES, 0u); view.highlight = -1; break;
@@ -478,7 +484,8 @@ EXPORT uint32_t preview_scene(void)
     if (movie && view.screen == ARCADE_UI_TITLE) return SCENE_MOVIE;
     switch (view.screen) {
     case ARCADE_UI_TITLE: case ARCADE_UI_HIGH_SCORES: case ARCADE_UI_UNLOCKS: return SCENE_ISLAND;
-    case ARCADE_UI_PICK_GIRL: case ARCADE_UI_PICK_PARTNER: return SCENE_AIRPLANE;
+    case ARCADE_UI_PICK_GIRL: case ARCADE_UI_PICK_PARTNER: return SCENE_ISLAND;
+    case ARCADE_UI_TRANSITION: return SCENE_ISLAND;
     case ARCADE_UI_ROUND_INTRO: case ARCADE_UI_MATCH: case ARCADE_UI_ROUND_CLEAR: case ARCADE_UI_CONTINUE: return SCENE_COURT;
     case ARCADE_UI_BONUS_HOPPING: return SCENE_POOL;
     case ARCADE_UI_BONUS_BET: case ARCADE_UI_BONUS_PAYOUT: return SCENE_CASINO;

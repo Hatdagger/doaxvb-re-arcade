@@ -170,6 +170,16 @@ bottom. If the disc cannot be read, a system font
 (`RECOMP_OVERLAY_FONT`, `RECOMP_OVERLAY_FONT_DISPLAY`) and drawn panels
 stand in. Nothing from the game is shipped.
 
+Pick screens run over the title's turning island with a transparent
+background; the cards follow character select's order (Kasumi, Hitomi,
+Helena, Leifang, Christie, Lisa, Tina, Ayane). `ARCADE_UI_TRANSITION` is
+black that fades in over 12 frames and then holds, for the loads between
+the picks and a match and between rounds. Card portraits come from
+`private/arcade-portraits/<Girl>.tga` (uncompressed 24- or 32-bit TGA, any
+size; the top-centre square is used, scaled to at most 160 pixels;
+`RECOMP_ARCADE_PORTRAITS` names another folder), made by the user with the
+model viewer and never shipped; a coloured disc with the initial stands in.
+
 ### Browser preview
 
 `tools/arcade-ui-preview/build.sh [out.html]` compiles `arcade_ui.c`,
