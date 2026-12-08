@@ -263,6 +263,28 @@ int main(void)
         view.config = was;
     }
 
+    /* The credits roll, then hold the final score to the song's end. */
+    view.screen = ARCADE_UI_CREDITS;
+    view.girl = 1u;
+    view.partner = 5u;
+    view.score = 1234000u;
+    bool saw_cast = false;
+    for (uint32_t frame = 0u; frame < arcade_ui_credits_frames(); frame += 30u) {
+        view.frame = frame;
+        arcade_ui_draw(&view, &canvas);
+        check(canvas.count < RECOMP_CANVAS_MAX_ITEMS / 2u, "the credits keep only what is on screen");
+        for (uint32_t i = 0u; i < canvas.count; ++i) {
+            const RecompCanvasItem *it = &canvas.item[i];
+            if (it->kind == RECOMP_CANVAS_TEXT) check(it->y > -60.0f && it->y < 480.0f, "credit text is on screen");
+        }
+        saw_cast = saw_cast || shows("Christie");
+    }
+    check(saw_cast, "the cast rolls by");
+    check(arcade_ui_credits_frames() > 40u * 60u && arcade_ui_credits_frames() < 120u * 60u, "the roll is about a minute");
+    view.frame = arcade_ui_credits_frames() - 120u;
+    arcade_ui_draw(&view, &canvas);
+    check(shows("FINAL SCORE") && shows("1,234,000") && !shows("STARRING"), "the roll ends on the final score");
+
     /* What the game side publishes is what the presenter takes. */
     static RecompCanvas taken;
     recomp_overlay_canvas_publish(&canvas);
