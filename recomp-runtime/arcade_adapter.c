@@ -1166,8 +1166,8 @@ static void show(uint8_t scene)
         view.cleared = true;
         view.cover = true;
     }
-    if (run.state == ARCADE_ATTRACT && config.clean_attract &&
-        (scene == SCENE_ATTRACT_MOVIE || scene == SCENE_ATTRACT)) {
+    if (run.state == ARCADE_ATTRACT && ((config.clean_attract && scene == SCENE_ATTRACT_MOVIE) ||
+                                        (!config.attract_demo && scene == SCENE_ATTRACT))) {
         view.cover = true;
     }
     if (screen == ARCADE_UI_OPERATOR) {
@@ -1412,11 +1412,11 @@ void recomp_arcade_frame(void)
         if (scene == SCENE_ATTRACT_MOVIE && (pressed_buttons & BUTTON_START) != 0u) {
             movie_skip_frames = MOVIE_SKIP_FRAMES;
         }
-        if (config.clean_attract && (scene == SCENE_ATTRACT_MOVIE || scene == SCENE_ATTRACT)) {
+        if ((config.clean_attract && scene == SCENE_ATTRACT_MOVIE) || (!config.attract_demo && scene == SCENE_ATTRACT)) {
             /* Clean attract: the game's own START skip (auto presses are
-               pulsed) sends the attract movie and the CPU demo straight
-               back to the island; the overlay covers the frames before it
-               lands. */
+               pulsed) passes over the attract movie (on to the CPU demo)
+               and, when switched off, the demo (back to the island); the
+               overlay covers the frames before it lands. */
             hide = HIDE_ALL;
             auto_buttons = BUTTON_START;
         }

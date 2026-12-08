@@ -77,7 +77,8 @@ typedef enum ArcadeUiOperatorRow {
     ARCADE_UI_OP_SUITS_PER_ROUND,
     ARCADE_UI_OP_RUN_LENGTH,  /* the trip played when the player has no choice */
     ARCADE_UI_OP_RUNS_OFFERED, /* which trips the player may pick from */
-    ARCADE_UI_OP_CLEAN_ATTRACT, /* attract without the game's movie and demo */
+    ARCADE_UI_OP_CLEAN_ATTRACT, /* attract without the game's attract movie */
+    ARCADE_UI_OP_ATTRACT_DEMO,  /* the CPU match demo in attract */
     ARCADE_UI_OP_RESET_SCORES,
     ARCADE_UI_OP_RESET_UNLOCKS,
     ARCADE_UI_OP_DONE,

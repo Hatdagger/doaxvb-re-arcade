@@ -950,11 +950,11 @@ static void draw_operator(RecompCanvas *c, const ArcadeUiView *v)
     ink(c, SCREEN_W * 0.5f, y + 14.0f, 24.0f, RECOMP_CANVAS_CENTER, INK, "OPERATOR SETTINGS");
     static const char *const labels[ARCADE_UI_OP_ROWS] = {
         "COINS PER CREDIT", "FREE PLAY", "CONTINUE TIME", "SWIMSUITS PER ROUND", "FIXED TRIP", "TRIPS OFFERED",
-        "ATTRACT MOVIES", "RESET HIGH SCORES", "RESET UNLOCKS", "SAVE AND EXIT"};
+        "ATTRACT MOVIES", "GAMEPLAY DEMO", "RESET HIGH SCORES", "RESET UNLOCKS", "SAVE AND EXIT"};
     for (unsigned r = 0u; r < ARCADE_UI_OP_ROWS; ++r) {
-        const float ry = y + 52.0f + (float)r * 26.0f + (r >= ARCADE_UI_OP_RESET_SCORES ? 8.0f : 0.0f);
+        const float ry = y + 52.0f + (float)r * 24.0f + (r >= ARCADE_UI_OP_RESET_SCORES ? 8.0f : 0.0f);
         const bool here = r == v->cursor;
-        if (here) recomp_canvas_fill(c, x + 16.0f, ry - 4.0f, w - 32.0f, 26.0f, 8.0f, 0xFFFFE3ECu, 0xFFFFCFDDu);
+        if (here) recomp_canvas_fill(c, x + 16.0f, ry - 4.0f, w - 32.0f, 24.0f, 8.0f, 0xFFFFE3ECu, 0xFFFFCFDDu);
         ink(c, x + 34.0f, ry + 2.0f, 17.0f, RECOMP_CANVAS_LEFT, here ? CORAL : INK, labels[r]);
         Line line;
         line_clear(&line);
@@ -963,6 +963,7 @@ static void draw_operator(RecompCanvas *c, const ArcadeUiView *v)
             case ARCADE_UI_OP_COINS_PER_CREDIT: put_plain(&line, v->config->coins_per_credit); break;
             case ARCADE_UI_OP_FREE_PLAY: put(&line, v->config->free_play ? "ON" : "OFF"); break;
             case ARCADE_UI_OP_CLEAN_ATTRACT: put(&line, v->config->clean_attract ? "OFF" : "ON"); break;
+            case ARCADE_UI_OP_ATTRACT_DEMO: put(&line, v->config->attract_demo ? "ON" : "OFF"); break;
             case ARCADE_UI_OP_CONTINUE_SECONDS: put(put_plain(&line, v->config->continue_seconds), " SEC"); break;
             case ARCADE_UI_OP_SUITS_PER_ROUND: put_plain(&line, v->config->suits_per_round); break;
             case ARCADE_UI_OP_RUN_LENGTH: {
@@ -1824,6 +1825,7 @@ void arcade_ui_operator_change(ArcadeConfig *config, uint8_t row, int direction)
     }
     case ARCADE_UI_OP_FREE_PLAY: config->free_play = !config->free_play; break;
     case ARCADE_UI_OP_CLEAN_ATTRACT: config->clean_attract = !config->clean_attract; break;
+    case ARCADE_UI_OP_ATTRACT_DEMO: config->attract_demo = !config->attract_demo; break;
     case ARCADE_UI_OP_CONTINUE_SECONDS: {
         int value = config->continue_seconds + direction * 5;
         config->continue_seconds = (uint8_t)(value < 5 ? 5 : (value > 30 ? 30 : value));
