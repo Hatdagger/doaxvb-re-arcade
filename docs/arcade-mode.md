@@ -343,6 +343,39 @@ Forced state is a hypothesis: each item needs a played match to confirm.
   the log; the screenshots taken missed it). Writing 0 to the results wait
   should close the results early, as in Exhibition.
 
+## Credits finale: what is on the disc
+
+For a full-clear finale that rolls credits over the ending song instead of
+playing the ending movie. Static look at the USA disc, 8 Dec 2026.
+
+- **No staff roll outside the movie.** The XBE has no staff or credit text
+  (no "STAFF", "Producer", "Director", "Special Thanks", names), and neither
+  do `datadvd.afs` or `datahdd.afs` as ASCII or UTF-16. The only ending
+  material is the movie `7_DOAX_END_US.sfd` (`7_DOAX_END.sfd` for the other
+  region), path strings at `0x241E38` / `0x241E65`, played through the movie
+  table at `0x2C2448` (index 8, the US ending; read at `0xB510E`,
+  `0xB5205`). Whatever credits it shows are in its video. Arcade credits
+  have to be our own text, drawn by the overlay.
+- **The ending song is a separate BGM file.** `bgm.afs` (23 CRI ADX
+  members, no name table; members 0-18 are 44.1 kHz stereo songs of 2.7 to
+  5.5 minutes, 19-22 are short jingles) holds it as **member 6** (230.6 s).
+  The movie's own audio is ADX, 48 kHz stereo, 208.2 s (stream `0xC0`,
+  video `0xE0`): its loudness envelope from 57 s into the movie matches
+  member 6's opening (correlation 0.97; every other member 0.55 or less).
+  So the song can play by itself, with no movie, as long as the game's BGM
+  path can be asked for member 6.
+- **How BGM is opened.** The AFS table at `0x2C2504` (`0x1C` bytes per
+  archive: `z:\datahdd.afs`, `d:\datadvd.afs`, `d:\bgm.afs` at `0x2C2554`
+  with archive id 2 at `0x2C254C`) is set up in `0xB48F0`. The radio's
+  player starts a playlist song in `0xB8F70` (playlist entry `+0xC` is the
+  song id; see native-audio.md). That function goes through virtual calls,
+  so how a song id maps to a `bgm.afs` member is not traced yet; that is the
+  next static step, or a live run that logs `ADXF_OpenAfs` archive and
+  member while the radio plays.
+- **Movie audio without its video** is a fallback: the `.sfd` is CRI Sofdec
+  (MPEG-1 video plus an ADX audio stream), so hiding the video means drawing
+  over the movie's frames. Playing member 6 through the BGM player avoids it.
+
 ## Open work
 
 - The ending movie: call `0xB4EA0` with eax = 8 and check that it returns
