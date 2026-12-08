@@ -64,9 +64,11 @@ limiting them to unlocked ones waits for a release.
   file wins and those variables are ignored.
 - **Clean attract** (ATTRACT MOVIES OFF, the default). For a public
   cabinet the game's opening movie is skipped as soon as it starts (covered
-  meanwhile). It plays in scene 2, the CPU demo's scene, when scene 2 is
-  entered from the boot logos (8) rather than the title (4); smoke test of
-  8 Dec 2026: 0 -> 8 for 15 frames -> 2 (the 138 s movie) -> 4 -> 2 (demo). GAMEPLAY DEMO (on by default) keeps the CPU match demo, which
+  meanwhile). It plays in scene 2, the CPU demo's scene: at boot
+  (0 -> 8 for 15 frames -> 2) and then every other attract cycle (title,
+  demo, title, movie, ...). The adapter tells them apart by the CRI
+  decoder's frame count (`recomp_cri_movie_frames()`, counted in the colour
+  convert hook): scene 2 is the movie while that count keeps rising. GAMEPLAY DEMO (on by default) keeps the CPU match demo, which
   shows the game being played; switched off too, attract is only the island
   pan with the title, scores, unlock and How to Play pages, and no girls
   show until someone puts a coin in or presses START.

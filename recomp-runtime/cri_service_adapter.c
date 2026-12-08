@@ -453,8 +453,16 @@ static uint8_t *movie_span(uint32_t address, uint64_t bytes)
     return recomp_memory(address, (size_t)bytes);
 }
 
+static uint32_t movie_frames;
+
+uint32_t recomp_cri_movie_frames(void)
+{
+    return movie_frames;
+}
+
 static void recomp_mwp_color_convert_adapter(void)
 {
+    ++movie_frames;
     uint32_t entry_esp = recomp_runtime.registers.esp;
     uint32_t arguments[3], source[6], destination[6];
     RecompMoviePlane planes[3];
