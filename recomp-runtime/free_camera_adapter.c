@@ -16,6 +16,7 @@
 
 #ifdef RECOMP_FULL_PROGRAM
 #include "animation_probe.h"
+#include "arcade_adapter.h"
 #include "d3d_draw_adapter.h"
 #include "d3d_frame_adapter.h"
 
@@ -153,6 +154,9 @@ static struct {
     RecompInputGamepad pad;
     RecompFreeCamera camera;
     uint32_t trace_lines;
+    /* recomp_free_camera_hold(): a still pose put in at every build. */
+    bool holding;
+    float hold_eye[3], hold_target[3], hold_fov;
 } state = {.enabled = -1, .controller_hints = -1};
 
 static uint64_t milliseconds(void)
@@ -557,9 +561,67 @@ static void choose_object(void)
         state.drawn_before[3], state.drawn_before[4]);
 }
 
+/* A held pose goes into the object the free camera would fly (the first,
+   unless RECOMP_FREE_CAMERA_SLOT or the free camera chose another; a match
+   draws with the first). */
+static void apply_hold(uint32_t object)
+{
+    if (!state.holding || object != CAMERA_FIRST + state.slot * CAMERA_STRIDE) return;
+    recomp_guest_store(object + CAMERA_EYE, state.hold_eye, sizeof state.hold_eye);
+    recomp_guest_store(object + CAMERA_TARGET, state.hold_target, sizeof state.hold_target);
+    if (state.hold_fov > 0.0f) {
+        recomp_guest_store(object + CAMERA_FOV, &state.hold_fov, sizeof state.hold_fov);
+    }
+}
+
+/* DEBUG ONLY, not for players: RECOMP_FINALE_TEST=stage sets every court
+   of the court table (0x2A7A40, 6 bytes a court, the stage byte first) to
+   stage 5, the Zack Island beach at sunset, waits 240 camera builds into a
+   match, then holds the finale's shore pose, hides every slot but the
+   player's and freezes the match. RECOMP_FINALE_TEST=net does the same
+   from behind the net, where the hidden girls would stand. Remove it once
+   the arcade's finale calls the hold itself. */
+static void finale_test(void)
+{
+    static int on = -1;
+    static bool left_match;
+    static uint32_t match_builds;
+    if (on < 0) {
+        const char *value = setting("RECOMP_FINALE_TEST");
+        on = value == NULL ? 0 : strcmp(value, "stage") == 0 ? 1 : strcmp(value, "net") == 0 ? 2 : 0;
+    }
+    if (on == 0) return;
+    if (*recomp_memory(0x005DECE0u, 1u) != 0u) {
+        for (uint32_t court = 0u; court < 10u; ++court) {
+            *recomp_memory(0x002A7A40u + court * 6u, 1u) = 5u;
+        }
+        left_match = true;
+        match_builds = 0u;
+        return;
+    }
+    if (!left_match || ++match_builds < 240u) return;
+    static const float eye[2][3] = {{6.0f, 1.6f, -2.0f}, {0.0f, 2.5f, -12.0f}};
+    static const float target[2][3] = {{-4.0f, 1.0f, 40.0f}, {0.0f, 1.0f, 40.0f}};
+    recomp_free_camera_hold(eye[on - 1], target[on - 1], 0.0f);
+    recomp_scene_hide_girls(0x0Eu);
+    if (match_builds == 240u) {
+        recomp_scene_freeze_set(true);
+        fprintf(stderr, "recomp free camera: finale test holding the shore pose\n");
+    }
+}
+
 static void build_camera(void)
 {
     const uint32_t object = recomp_runtime.registers.eax;
+    finale_test();
+    if (!enabled()) {
+        /* Arcade mode without the free camera: only a held pose. */
+        apply_hold(object);
+        RecompFunction observed = recomp_animation_probe_lookup_manual(BUILD_CAMERA);
+        if (observed != NULL) observed();
+        else sub_00023B10();
+        return;
+    }
     const uint32_t frame = recomp_d3d_frame_adapter_swap_counter();
     const uint32_t slot = (object - CAMERA_FIRST) / CAMERA_STRIDE;
     const bool known = object >= CAMERA_FIRST && slot < CAMERA_COUNT &&
@@ -675,6 +737,8 @@ static void build_camera(void)
         recomp_guest_store(object + CAMERA_TARGET, flown, sizeof flown);
         recomp_guest_store(object + CAMERA_FOV, &state.camera.fov, sizeof state.camera.fov);
     }
+    /* A held pose wins over flying. */
+    apply_hold(object);
 
     /* The animation probe observes the same build when its traces run. */
     RecompFunction observed = recomp_animation_probe_lookup_manual(BUILD_CAMERA);
@@ -744,9 +808,16 @@ static void frame_started(void)
     recomp_fpu_context_restore(&fpu);
 }
 
+/* Arcade mode takes the camera build and the skeleton build too, so its
+   finale can hold the camera and hide girls without the free camera. */
+static bool hold_hooks(void)
+{
+    return recomp_arcade_enabled() || setting("RECOMP_FINALE_TEST") != NULL;
+}
+
 RecompFunction recomp_free_camera_lookup_manual(uint32_t guest_address)
 {
-    if (!enabled()) return NULL;
+    if (!enabled() && !hold_hooks()) return NULL;
     if (guest_address == BUILD_CAMERA) return build_camera;
     return recomp_actor_pose_lookup_manual(guest_address);
 }
@@ -774,6 +845,41 @@ void recomp_free_camera_frame_character(void)
 {
     state.frame_pending = true;
     state.save_home = true;
+}
+
+void recomp_free_camera_hold(const float eye[3], const float target[3], float fov)
+{
+    if (eye == NULL || target == NULL) return;
+    memcpy(state.hold_eye, eye, sizeof state.hold_eye);
+    memcpy(state.hold_target, target, sizeof state.hold_target);
+    state.hold_fov = fov;
+    state.panel_hidden = true;
+    if (state.holding) return;
+    state.holding = true;
+    recomp_scene_freeze_set_overlay_hidden(true);
+    fprintf(stderr, "recomp free camera: held at %.2f %.2f %.2f -> %.2f %.2f %.2f\n",
+        eye[0], eye[1], eye[2], target[0], target[1], target[2]);
+}
+
+void recomp_free_camera_release(void)
+{
+    if (!state.holding) return;
+    state.holding = false;
+    if (!state.active) {
+        recomp_scene_freeze_set_overlay_hidden(false);
+        state.panel_hidden = false;
+    }
+    fprintf(stderr, "recomp free camera: released\n");
+}
+
+bool recomp_free_camera_holding(void)
+{
+    return state.holding;
+}
+
+void recomp_scene_hide_girls(uint8_t slot_mask)
+{
+    recomp_actor_pose_set_hidden(slot_mask & 0x0Fu);
 }
 
 static void fill_overlay(RecompOverlayText *text, bool viewer)
@@ -878,5 +984,26 @@ void recomp_free_camera_frame_character(void)
 void recomp_free_camera_overlay(bool viewer)
 {
     (void)viewer;
+}
+
+void recomp_free_camera_hold(const float eye[3], const float target[3], float fov)
+{
+    (void)eye;
+    (void)target;
+    (void)fov;
+}
+
+void recomp_free_camera_release(void)
+{
+}
+
+bool recomp_free_camera_holding(void)
+{
+    return false;
+}
+
+void recomp_scene_hide_girls(uint8_t slot_mask)
+{
+    (void)slot_mask;
 }
 #endif

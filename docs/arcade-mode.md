@@ -63,8 +63,10 @@ limiting them to unlocked ones waits for a release.
   `RECOMP_ARCADE_ROUNDS` and `RECOMP_ARCADE_RUNS` set them; after that the
   file wins and those variables are ignored.
 - **Clean attract** (ATTRACT MOVIES OFF, the default). For a public
-  cabinet the game's attract movie is skipped as soon as it starts (covered
-  meanwhile). GAMEPLAY DEMO (on by default) keeps the CPU match demo, which
+  cabinet the game's opening movie is skipped as soon as it starts (covered
+  meanwhile). It plays in scene 2, the CPU demo's scene, when scene 2 is
+  entered from the boot logos (8) rather than the title (4); smoke test of
+  8 Dec 2026: 0 -> 8 for 15 frames -> 2 (the 138 s movie) -> 4 -> 2 (demo). GAMEPLAY DEMO (on by default) keeps the CPU match demo, which
   shows the game being played; switched off too, attract is only the island
   pan with the title, scores, unlock and How to Play pages, and no girls
   show until someone puts a coin in or presses START.
@@ -73,11 +75,10 @@ limiting them to unlocked ones waits for a release.
   8 s at boot, then 6 s between island visits, over the start of the CPU
   demo (or of the island when the demo is off).
 - **How to Play over the demo.** While the CPU demo plays (GAMEPLAY DEMO
-  on), the lessons run as captions over the live match (`view.live`): the
-  serve lesson for 6 s after each point, since a serve comes next, and
-  passing, spiking and the rules in turn, 10 s each, between. Points are
-  read from the team scores 0x4D94FE/FF (not yet checked in the demo). The
-  island pages keep the drawn-court lessons.
+  on), the lessons run as captions over the live match (`view.live`), each
+  for 10 s in turn. The demo does not count points in the team scores
+  0x4D94FE/FF (smoke test, 45 s with rallies), so lessons cannot follow its
+  serves yet. The island pages keep the drawn-court lessons.
 - **Run.** START with a credit opens team select: the player picks a girl,
   her swimsuit and a partner. Then the run's rounds follow, each against a
   new CPU pair on a new court.
@@ -394,9 +395,13 @@ unlocks are signed and the run finished; then the credits roll on their own
 for `arcade_ui_credits_frames()` (the recap card first, then the roll with
 its QR pause), and the high score page follows with the new rank lit. START
 or A skips the rest. The adapter keeps a copy of the run for the recap card,
-since finishing resets it. Until the shore shot is wired, the finale covers
-the match's results, which stay up behind it (the title's attract movie
-would play its sound); the results are quit when the finale ends.
+since finishing resets it. The match's results stay up behind the finale
+(the title's attract movie would play its sound) and are quit when it ends.
+From name entry on, the camera holds the last court's sunset shore shot
+(stage 5 or 7 pose, see Finale shore shot) with every girl but the player's
+hidden and the game's HUD gone. The match is not frozen, since the pads are
+only read while it runs, so the sea moves (the player's girl may too). If
+the game has left the match the finale falls back to a cover.
 
 ## Credits finale: what is on the disc
 
@@ -430,6 +435,33 @@ playing the ending movie. Static look at the USA disc, 8 Dec 2026.
 - **Movie audio without its video** is a fallback: the `.sfd` is CRI Sofdec
   (MPEG-1 video plus an ADX audio stream), so hiding the video means drawing
   over the movie's frames. Playing member 6 through the BGM player avoids it.
+
+### Finale camera hold
+
+The runtime side of the still sunset shot (`free_camera_adapter.h`):
+
+- `recomp_free_camera_hold(eye, target, fov)` puts the pose in the game's
+  camera object at every camera build (`0x23B10`) until
+  `recomp_free_camera_release()`; fov <= 0 keeps the game's. It hides the
+  game's 2D overlay (task `0x8A970`) and the free camera's panel, and
+  leaves the controller to the game and the arcade.
+- `recomp_scene_hide_girls(mask)` hides the match slots whose bits are set
+  (bit n is slot n: player, opponent, partner, opponent) by moving their
+  skeletons 100 units below the ground after each skeleton build
+  (`0xB01E0`); 0 shows them again.
+- In arcade mode both hooks and the task-switch hook are installed without
+  `RECOMP_FREE_CAMERA`, so `recomp_scene_freeze_set(true)` also works there.
+- Checked headless on stage 5 (8 Dec 2026), arcade mode without the free
+  camera: the pose held, the score and portraits were gone, mask `0x0E`
+  left only the player's girl, and the sea kept moving with the match
+  frozen while she stood still.
+- Open: while frozen the game's pad poll does not run, so the arcade sees
+  no input for name entry unless the finale samples the pads itself (as
+  the free camera's frame hook does) or holds the match without freezing.
+- `RECOMP_FINALE_TEST=stage` (or `net`, from behind the net) is a
+  debug-only switch: it sets every court to stage 5, then 240 camera builds
+  into a match holds the pose, hides slots 1 to 3 and freezes. It goes once
+  the finale calls the hold.
 
 ## Swimsuit prices
 
@@ -465,6 +497,65 @@ girls first, then one either lacks:
   Stay's last round, one per trip. If the operator offers no Extended Stay,
   the top tier opens on any trip once every cheaper shared suit is owned.
 - **Gift-only suits** come after every shared suit the girl can get.
+
+## Finale shore shot
+
+The end screen (name entry, accomplishments, credits) sits over a still
+camera facing the sea at sunset. Headless probe, 8 Dec 2026: an arcade
+round 1 with every court's stage byte in the court table set to the stage
+under test, then the free camera held at a fixed pose. One run per stage.
+Forced state is a hypothesis; the poses below were checked only by
+screenshot.
+
+- **Holding a pose from code.** In the free camera's camera build hook
+  (`build_camera()`, `free_camera_adapter.c`), with the camera active and
+  started: write `state.camera.position`, then
+  `recomp_free_camera_look_at(&state.camera, target)`, and optionally
+  `state.camera.fov`, every build. The free camera's own write puts it into
+  the game's camera object (`0x41A800`, eye `+0x180`, target `+0x190`, fov
+  `+0x1B0`). A finale would add a small call, such as
+  `recomp_free_camera_hold(eye, target, fov)`, that turns the camera on and
+  keeps the pose until it is released.
+- **Hiding the HUD and the panel.** `recomp_scene_freeze_set_overlay_hidden(true)`
+  declines the overlay task `0x8A970` (score, portraits, captions), and
+  `state.panel_hidden = true` hides the free camera's own panel. Both held
+  for the whole probe; the runtime screenshot never includes the panel.
+  The arcade overlay (`arcade_ui_draw()`) draws on top, so our text still
+  shows.
+- **Waves while frozen.** `recomp_scene_freeze_set(true)` keeps only the
+  drawing tasks (`0xB42B0` and the overlay) running. The sea, the clouds
+  and the palm fronds kept moving while frozen: two frames 1.5 s apart
+  differed over the sea as much as when not frozen. The girls held their
+  places (a small change in their area, not yet told apart from idle
+  motion). So freezing the match gives a still scene with live water.
+
+| Stage | Place | Eye (x y z) | Target (x y z) | View |
+| --- | --- | --- | --- | --- |
+| 5 | Zack Island beach, evening | 6 1.6 -2 | -4 1.0 40 | Sun low over the sea, rock spires left, one palm, waves on the sand |
+| 5 | Zack Island beach, evening | 0 2.5 -12 | 0 1.0 40 | The net in front of the sea, the four girls, palms, what looks like a spare ball on the sand |
+| 7 | Private Beach, evening | 0 2.5 -12 | 0 1.5 40 | The net with vines, the sea, the sunset through the rock arch |
+| 12 | Sunset court in the sea | 0 1.6 -20 | 0 1.2 40 | The net standing in shallow water, sunset clouds; no shore |
+
+Fov is left at the game's value (0.47 to 0.62). +z faces the sea on both
+beach stages. The game's own match camera at the start of stage 5 sits at
+eye (-6.5, 1.6, -7.7) looking at (-1.2, 1.5, -3.4).
+
+- **Stage 12** is not in the court table: the arcade never plays it. It is
+  a court out in the shallows, with water all round, so it gives no shore
+  line. Stages 5 and 7 are the evening courts 2 and 5.
+- **Props already in the stage.** Stage 5: the net, palms, thatched huts
+  and umbrellas, red loungers, a boat at the waterline, rocks, and what looks like a
+  second ball on the sand right of the court (not checked). Stage 7: the net on vine-wrapped
+  posts, palms, rocks along the waterline, the arch. Stage 12: only the net.
+- **Ball.** Before the serve the server holds the ball, so a frozen serve
+  keeps it still in her hands. Writing the translation of the matrix at
+  `0x4D5680` while frozen did not move any ball, so it is not the matrix
+  the ball draws with (or it is rebuilt each draw). Placing a ball freely
+  needs the ball's draw call found and its world matrix set there.
+- **Players.** Not tried here. The model viewer hides a girl by moving her
+  skeleton 100 units below the ground after the skeleton build
+  (`0xB01E0`); the same could hide three girls and keep the run's girl, or
+  all four for an empty shore.
 
 ## Open work
 

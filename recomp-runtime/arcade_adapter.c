@@ -21,6 +21,7 @@ bool recomp_arcade_enabled(void)
 #include "arcade_vacation.h"
 #include "overlay_canvas.h"
 #include "d3d_draw_adapter.h"
+#include "free_camera_adapter.h"
 #include "input_host_win32.h"
 #include "overlay_text.h"
 #include "runtime.h"
@@ -994,33 +995,56 @@ static bool operator_open;
 static ArcadeRun finale;
 static int finale_rank = -1;
 static uint32_t finale_frames, finale_scores_frames;
+static bool finale_holding; /* the still shore shot is held */
+
+/* The finale's still shot: the last round's sunset court, the camera held
+   facing the sea, every girl but the player's hidden, the game's HUD gone.
+   The match is not frozen (the pads are only read while it runs), so the
+   sea moves and so may the player's girl. Poses: docs, Finale shore shot. */
+static void finale_shot(bool on)
+{
+    if (on == finale_holding) return;
+    finale_holding = on;
+    if (!on) {
+        recomp_free_camera_release();
+        recomp_scene_hide_girls(0u);
+        return;
+    }
+    const uint8_t stage = cast.valid ? mem8(COURTS + cast.court * COURT_SIZE) : 0u;
+    static const float beach_eye[3] = {6.0f, 1.6f, -2.0f}, beach_target[3] = {-4.0f, 1.0f, 40.0f};
+    static const float arch_eye[3] = {0.0f, 2.5f, -12.0f}, arch_target[3] = {0.0f, 1.5f, 40.0f};
+    static const float net_eye[3] = {0.0f, 2.5f, -12.0f}, net_target[3] = {0.0f, 1.0f, 40.0f};
+
+    /* A fixed fov: the game's own is still settling right after the match. */
+    const float fov = 0.62f;
+
+    if (stage == 5u) recomp_free_camera_hold(beach_eye, beach_target, fov);
+    else if (stage == 7u) recomp_free_camera_hold(arch_eye, arch_target, fov);
+    else recomp_free_camera_hold(net_eye, net_target, fov);
+    recomp_scene_hide_girls((uint8_t)(0x0Fu & ~(1u << player_slot)));
+    fprintf(stderr, "[arcade] finale shot on stage %u\n", (unsigned)stage);
+}
 /* The age rating card: at boot, then between island visits (over the start
    of the CPU demo, or of the island when the demo is off). */
 static uint32_t rating_frames = 8u * 60u;
 static uint8_t rating_scene = 0xFFu;
-/* How to Play over the CPU demo: the serve lesson after each point (a serve
-   comes next), the other lessons in turn between. */
-static uint8_t live_lesson = ARCADE_UI_LESSONS;
+/* How to Play over the CPU demo, the lessons in turn. (The demo does not
+   count points in the team scores, so lessons cannot follow its serves.) */
+static uint8_t live_lesson = ARCADE_UI_LESSONS - 1u;
 static uint32_t live_frames;
-static uint16_t live_points = 0xFFFFu;
-enum { LIVE_LESSON_FRAMES = 10 * 60, LIVE_SERVE_FRAMES = 6 * 60 };
+enum { LIVE_LESSON_FRAMES = 10 * 60 };
+/* Scene 2 holds both the opening movie (entered from the boot logos'
+   scene 8, or from 0) and the CPU demo (entered from the title). */
+static uint8_t scene_before_demo = 0xFFu;
+static bool demo_is_movie(uint8_t scene)
+{
+    return scene == 2u && scene_before_demo != 4u;
+}
 
 static ArcadeUiScreen live_lesson_page(void)
 {
-    const uint16_t points = (uint16_t)(*recomp_memory(0x004D94FEu, 1u) + *recomp_memory(0x004D94FFu, 1u));
-
-    if (points != live_points) {
-        const bool scored = live_points != 0xFFFFu && points > live_points;
-
-        live_points = points;
-        if (scored) {
-            live_lesson = 0u; /* the serve */
-            live_frames = LIVE_SERVE_FRAMES;
-        }
-    }
     if (live_frames == 0u) {
-        /* Pass, spike, rules in turn; the serve has its own moments. */
-        live_lesson = live_lesson >= ARCADE_UI_LESSONS - 1u ? 1u : (uint8_t)(live_lesson + 1u);
+        live_lesson = (uint8_t)((live_lesson + 1u) % ARCADE_UI_LESSONS);
         live_frames = LIVE_LESSON_FRAMES;
     }
     --live_frames;
@@ -1079,7 +1103,7 @@ static ArcadeUiScreen pick_screen(uint8_t scene)
     if (operator_open) return ARCADE_UI_OPERATOR;
     if (run.state == ARCADE_ATTRACT && finale_frames > 0u) return ARCADE_UI_CREDITS;
     if (run.state == ARCADE_ATTRACT && rating_frames > 0u) return ARCADE_UI_RATING;
-    if (run.state == ARCADE_ATTRACT && scene == SCENE_ATTRACT && config.attract_demo) {
+    if (run.state == ARCADE_ATTRACT && scene == SCENE_ATTRACT && config.attract_demo && !demo_is_movie(scene)) {
         attract_frame = 0u; /* the next island visit starts on the title */
         return live_lesson_page();
     }
@@ -1191,7 +1215,7 @@ static void show(uint8_t scene)
     }
     if (screen == ARCADE_UI_CREDITS || (screen == ARCADE_UI_HIGH_SCORES && finale_scores_frames > 0u)) {
         /* The recap card shows the run just played, which is reset by now.
-           Covered until the shore shot is wired (docs: Credits finale). */
+           Over the held shore shot; covered if the game left the match. */
         view.score = finale.score;
         view.girl = finale.girl;
         view.partner = finale.partner;
@@ -1201,9 +1225,9 @@ static void show(uint8_t scene)
         view.continues = finale.continues;
         view.highlight = finale_rank;
         view.cleared = true;
-        view.cover = true;
+        view.cover = !finale_holding;
     }
-    if (run.state == ARCADE_ATTRACT && ((config.clean_attract && scene == SCENE_ATTRACT_MOVIE) ||
+    if (run.state == ARCADE_ATTRACT && ((config.clean_attract && (scene == SCENE_ATTRACT_MOVIE || demo_is_movie(scene))) ||
                                         (!config.attract_demo && scene == SCENE_ATTRACT))) {
         view.cover = true;
     }
@@ -1422,9 +1446,13 @@ void recomp_arcade_frame(void)
         show(scene);
         return;
     }
+    finale_shot(scene == SCENE_MATCH &&
+                ((run.state == ARCADE_NAME_ENTRY && run.rounds != 0u && arcade_run_cleared(&run) >= run.rounds) ||
+                 (run.state == ARCADE_ATTRACT && (finale_frames > 0u || finale_scores_frames > 0u))));
     if (scene != rating_scene) {
+        if (scene == SCENE_ATTRACT) scene_before_demo = rating_scene;
         if (rating_scene != 0xFFu && run.state == ARCADE_ATTRACT &&
-            ((scene == SCENE_ATTRACT && config.attract_demo) || (scene == SCENE_TITLE && !config.attract_demo))) {
+            ((scene == SCENE_ATTRACT && config.attract_demo && !demo_is_movie(scene)) || (scene == SCENE_TITLE && !config.attract_demo))) {
             rating_frames = 6u * FPS;
         }
         rating_scene = scene;
@@ -1462,7 +1490,8 @@ void recomp_arcade_frame(void)
         if (scene == SCENE_ATTRACT_MOVIE && (pressed_buttons & BUTTON_START) != 0u) {
             movie_skip_frames = MOVIE_SKIP_FRAMES;
         }
-        if ((config.clean_attract && scene == SCENE_ATTRACT_MOVIE) || (!config.attract_demo && scene == SCENE_ATTRACT)) {
+        if ((config.clean_attract && (scene == SCENE_ATTRACT_MOVIE || demo_is_movie(scene))) ||
+            (!config.attract_demo && scene == SCENE_ATTRACT)) {
             /* Clean attract: the game's own START skip (auto presses are
                pulsed) passes over the attract movie (on to the CPU demo)
                and, when switched off, the demo (back to the island); the

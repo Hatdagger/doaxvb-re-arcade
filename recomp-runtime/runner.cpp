@@ -962,8 +962,9 @@ std::vector<AnalogPulse> inputAnalogPulses;
         recomp_input_adapter_set_source(recomp_arcade_sample);
     }
     /* The scene freeze, the viewer and the suit switch all run behind the
-       free camera; off, task switches go unhooked. */
-    if (recomp_free_camera_enabled()) {
+       free camera, and arcade mode's finale hides the game's overlay and
+       freezes the match with it; with both off, task switches go unhooked. */
+    if (recomp_free_camera_enabled() || recomp_arcade_enabled()) {
         recomp_fiber_set_switch_hook(recomp_scene_freeze_switch);
     }
     recomp_viewer_install();
