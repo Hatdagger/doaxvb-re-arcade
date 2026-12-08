@@ -185,7 +185,9 @@ int main(void)
     check(shows("+70,000") && shows("615,000") && shows("NEW SWIMSUIT No.3 for Kasumi & Hitomi"),
         "a round clear counts up to its prize");
     for (uint32_t i = 0u; i < canvas.count; ++i) {
-        check(canvas.item[i].y >= 360.0f, "a round clear stays low, clear of the comment and its subtitles");
+        const RecompCanvasItem *it = &canvas.item[i];
+        const float bottom = it->kind == RECOMP_CANVAS_TEXT ? it->y + it->size : it->y + it->h;
+        check(it->y >= 280.0f && bottom <= 420.0f, "a round clear covers the score panel, not the subtitles");
     }
 
     view.screen = ARCADE_UI_CONTINUE;
