@@ -994,6 +994,10 @@ static bool operator_open;
 static ArcadeRun finale;
 static int finale_rank = -1;
 static uint32_t finale_frames, finale_scores_frames;
+/* The age rating card: at boot, then between island visits (over the start
+   of the CPU demo, or of the island when the demo is off). */
+static uint32_t rating_frames = 8u * 60u;
+static uint8_t rating_scene = 0xFFu;
 static uint8_t operator_row;
 static bool service_pressed, service_held; /* F2 went down this frame; is down */
 static uint32_t ui_frame, attract_frame, skip_frames;
@@ -1046,6 +1050,7 @@ static ArcadeUiScreen pick_screen(uint8_t scene)
 {
     if (operator_open) return ARCADE_UI_OPERATOR;
     if (run.state == ARCADE_ATTRACT && finale_frames > 0u) return ARCADE_UI_CREDITS;
+    if (run.state == ARCADE_ATTRACT && rating_frames > 0u) return ARCADE_UI_RATING;
     if (run.state == ARCADE_ATTRACT && finale_scores_frames > 0u) return ARCADE_UI_HIGH_SCORES;
     switch (run.state) {
     case ARCADE_ATTRACT:
@@ -1380,6 +1385,14 @@ void recomp_arcade_frame(void)
         show(scene);
         return;
     }
+    if (scene != rating_scene) {
+        if (rating_scene != 0xFFu && run.state == ARCADE_ATTRACT &&
+            ((scene == SCENE_ATTRACT && config.attract_demo) || (scene == SCENE_TITLE && !config.attract_demo))) {
+            rating_frames = 6u * FPS;
+        }
+        rating_scene = scene;
+    }
+    if (rating_frames > 0u && (run.state != ARCADE_ATTRACT || --rating_frames == 0u)) rating_frames = 0u;
     if (operator_open) {
         operator_menu();
         show(scene);

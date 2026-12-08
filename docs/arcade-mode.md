@@ -68,6 +68,10 @@ limiting them to unlocked ones waits for a release.
   shows the game being played; switched off too, attract is only the island
   pan with the title, scores, unlock and How to Play pages, and no girls
   show until someone puts a coin in or presses START.
+- **Rating card.** The original game's ESRB rating (Mature 17+, its
+  descriptors) as plain text, with a note that this edition is unrated:
+  8 s at boot, then 6 s between island visits, over the start of the CPU
+  demo (or of the island when the demo is off).
 - **Run.** START with a credit opens team select: the player picks a girl,
   her swimsuit and a partner. Then the run's rounds follow, each against a
   new CPU pair on a new court.
