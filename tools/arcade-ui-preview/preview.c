@@ -259,9 +259,10 @@ static uint8_t bonus_round(ArcadeBonus bonus)
 static void after_clear(void)
 {
     if (run.state == ARCADE_ENDING) {
-        arcade_run_ending_done(&run, &progress.wardrobe, &catalog);
-        ++progress.total_clears;
-        end_run();
+        /* The credits roll over the ending song, then name entry. */
+        go(ARCADE_UI_CREDITS, 0u);
+        view.seconds_total = 0u;
+        view.score = run.score;
     } else if (arcade_bonus_after_round(run_length(), run.round) == ARCADE_BONUS_HOPPING) {
         view.fell = next_random() % 3u == 0u;
         view.nice_points = 800u + next_random() % 30u * 100u;
@@ -442,6 +443,15 @@ static void step(void)
     case ARCADE_UI_TRANSITION:
         if (clock_out()) start_round();
         break;
+    case ARCADE_UI_CREDITS:
+        /* The preview lets A skip ahead 15 s; the cabinet plays it out. */
+        if (press(PAD_A)) view.frame += 15u * 60u;
+        if (view.frame >= arcade_ui_credits_frames()) {
+            arcade_run_ending_done(&run, &progress.wardrobe, &catalog);
+            ++progress.total_clears;
+            end_run();
+        }
+        break;
     case ARCADE_UI_ROUND_INTRO:
         if (view.frame >= 170u) {
             go(ARCADE_UI_MATCH, 6u);
@@ -565,6 +575,14 @@ EXPORT void preview_jump(uint32_t screen)
         break;
     case ARCADE_UI_OPERATOR: view.cursor = 0u; go(ARCADE_UI_OPERATOR, 0u); break;
     case ARCADE_UI_TRANSITION: go(ARCADE_UI_TRANSITION, 2u); view.seconds_total = 0u; break;
+    case ARCADE_UI_CREDITS:
+        run.round = run_length();
+        run.state = ARCADE_ENDING;
+        if (run.girl >= ARCADE_GIRLS) run.girl = 1u;
+        if (run.partner >= ARCADE_GIRLS) run.partner = 5u;
+        go(ARCADE_UI_CREDITS, 0u);
+        view.seconds_total = 0u;
+        break;
     case PREVIEW_MOVIE: attract_page = 3u; arcade_run_reset(&run); go(ARCADE_UI_TITLE, 0u); movie = true; break;
     case ARCADE_UI_LESSON_SERVE: case ARCADE_UI_LESSON_PASS: case ARCADE_UI_LESSON_SPIKE: case ARCADE_UI_LESSON_RULES:
         attract_page = 2u;
@@ -594,7 +612,7 @@ EXPORT uint32_t preview_scene(void)
     case ARCADE_UI_ROUND_INTRO: case ARCADE_UI_MATCH: case ARCADE_UI_ROUND_CLEAR: case ARCADE_UI_CONTINUE: return SCENE_COURT;
     case ARCADE_UI_BONUS_HOPPING: return SCENE_POOL;
     case ARCADE_UI_BONUS_BET: case ARCADE_UI_BONUS_PAYOUT: return SCENE_CASINO;
-    case ARCADE_UI_NAME_ENTRY: case ARCADE_UI_GAME_OVER: return SCENE_BEACH;
+    case ARCADE_UI_NAME_ENTRY: case ARCADE_UI_GAME_OVER: case ARCADE_UI_CREDITS: return SCENE_BEACH;
     default: return SCENE_NONE;
     }
 }

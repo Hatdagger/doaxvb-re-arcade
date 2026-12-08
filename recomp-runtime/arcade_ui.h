@@ -51,6 +51,7 @@ typedef enum ArcadeUiScreen {
     ARCADE_UI_LESSON_SPIKE,   /* spikes, feints, back attacks, blocks */
     ARCADE_UI_LESSON_RULES,   /* rally point, serve, win by two, ladder */
     ARCADE_UI_PICK_RUN,       /* after the team: Weekend Trip / Normal Vacation / Extended Stay; cursor = 3, 6 or 8 */
+    ARCADE_UI_CREDITS,        /* a full clear: the roll over the beach during the ending song */
     ARCADE_UI_SCREEN_COUNT
 } ArcadeUiScreen;
 
@@ -160,6 +161,10 @@ void arcade_ui_draw(const ArcadeUiView *view, RecompCanvas *canvas);
    ARCADE_UI_LESSON_SERVE. Which lesson a screen is, or ARCADE_UI_LESSONS
    for any other screen. */
 enum { ARCADE_UI_LESSONS = 4 };
+
+/* How long the credits run, final score included (about a minute); the
+   ending song (bgm.afs member 6, 230.6 s) plays on under name entry. */
+uint32_t arcade_ui_credits_frames(void);
 unsigned arcade_ui_lesson_of(ArcadeUiScreen screen);
 
 uint8_t arcade_ui_pick_girl_at(unsigned slot);

@@ -1367,6 +1367,199 @@ static void draw_lesson(RecompCanvas *c, const ArcadeUiView *v)
     credits(c, v);
 }
 
+/* ---- Credits ---------------------------------------------------------------------- */
+
+/* A full clear ends with the credits over a beach scene while the ending
+   song plays: the run's recap, the cast, who made what, then the final
+   score for a few seconds (arcade_ui_credits_frames in all). The song
+   runs on under name entry. Only the middle column carries text, over a
+   light shade, so the scene shows either side. */
+
+typedef enum CreditKind { CREDIT_GAP = 0, CREDIT_HEADING, CREDIT_LINE, CREDIT_SMALL, CREDIT_CAST, CREDIT_TEAM,
+    CREDIT_TRIP } CreditKind;
+
+typedef struct Credit {
+    uint8_t kind;
+    const char *text;
+} Credit;
+
+static const Credit credits_roll[] = {
+    {CREDIT_HEADING, "YOUR TRIP"},
+    {CREDIT_TRIP, NULL},
+    {CREDIT_TEAM, NULL},
+    {CREDIT_GAP, NULL},
+    {CREDIT_HEADING, "STARRING"},
+    {CREDIT_CAST, NULL},
+    {CREDIT_GAP, NULL},
+    {CREDIT_HEADING, "ORIGINAL GAME"},
+    {CREDIT_LINE, "DEAD OR ALIVE Xtreme Beach Volleyball"},
+    {CREDIT_SMALL, "Team NINJA / Tecmo, 2003"},
+    {CREDIT_GAP, NULL},
+    {CREDIT_HEADING, "STATIC RECOMPILATION"},
+    {CREDIT_LINE, "doaxvb-re"},
+    {CREDIT_SMALL, "NoRain211 and contributors"},
+    {CREDIT_GAP, NULL},
+    {CREDIT_HEADING, "ARCADE MODE"},
+    {CREDIT_LINE, "doaxvb-re-arcade"},
+    {CREDIT_SMALL, "Rules, attract, overlays, bonus stages"},
+    {CREDIT_GAP, NULL},
+    {CREDIT_HEADING, "MUSIC"},
+    {CREDIT_SMALL, "From the original game"},
+    {CREDIT_GAP, NULL},
+    {CREDIT_HEADING, "AND YOU"},
+    {CREDIT_LINE, "Thanks for playing!"},
+};
+
+/* Pixels a second: an easy read. */
+static const float CREDITS_SPEED = 32.0f;
+enum { CREDITS_HOLD_FRAMES = 8 * FPS };
+
+/* Fade near the top and bottom of the window. */
+static float credit_edge(float y)
+{
+    return y < 60.0f ? clamp01((y + 20.0f) / 80.0f) : (y > SCREEN_H - 60.0f ? clamp01((SCREEN_H - y) / 60.0f) : 1.0f);
+}
+
+/* Outlined text whose outline fades with it. */
+static void credit_text(RecompCanvas *c, float x, float y, float size, RecompCanvasAlign align, uint32_t color,
+    float a, const char *s)
+{
+    recomp_canvas_text_at(c, x, y, size, align, RECOMP_CANVAS_FONT_BODY, with_alpha(color, a), with_alpha(INK_SOFT, a), s);
+}
+
+static float credit_height(uint8_t kind)
+{
+    switch (kind) {
+    case CREDIT_GAP: return 70.0f;
+    case CREDIT_HEADING: return 30.0f;
+    case CREDIT_LINE: return 30.0f;
+    case CREDIT_SMALL: return 24.0f;
+    case CREDIT_CAST: return 4.0f * 72.0f;
+    case CREDIT_TEAM: return 74.0f;
+    case CREDIT_TRIP: return 34.0f;
+    default: return 0.0f;
+    }
+}
+
+static const char *trip_name(uint8_t rounds)
+{
+    return rounds <= ARCADE_ROUNDS_SHORT ? "WEEKEND TRIP" : rounds <= ARCADE_ROUNDS_REGULAR ? "NORMAL VACATION"
+                                                                                         : "EXTENDED STAY";
+}
+
+static void credit_draw(RecompCanvas *c, const ArcadeUiView *v, uint8_t kind, const char *s, float y, float a)
+{
+    const float mid = SCREEN_W * 0.5f;
+    Line line;
+    /* Only what is on screen goes on the canvas. */
+    const float last = kind == CREDIT_TEAM ? 58.0f : 0.0f;
+    if (kind != CREDIT_CAST && (y < -50.0f || y + last > SCREEN_H - 10.0f)) return;
+    switch (kind) {
+    case CREDIT_HEADING:
+        recomp_canvas_text_at(c, mid, y, 15.0f, RECOMP_CANVAS_CENTER, RECOMP_CANVAS_FONT_DISPLAY, with_alpha(GOLD, a),
+            with_alpha(INK, a), s);
+        break;
+    case CREDIT_LINE:
+        credit_text(c, mid, y, 20.0f, RECOMP_CANVAS_CENTER, WHITE, a, s);
+        break;
+    case CREDIT_SMALL:
+        credit_text(c, mid, y, 14.0f, RECOMP_CANVAS_CENTER, 0xFFDDF3FFu, a, s);
+        break;
+    case CREDIT_TRIP: {
+        const uint8_t rounds = v->rounds != 0u ? v->rounds : ARCADE_ROUNDS;
+        line_clear(&line);
+        put(put(put_plain(put(put(&line, trip_name(rounds)), "  -  "), rounds), " ROUNDS"), " CLEARED");
+        credit_text(c, mid, y, 20.0f, RECOMP_CANVAS_CENTER, WHITE, a, line.text);
+        break;
+    }
+    case CREDIT_TEAM:
+        if (v->girl >= ARCADE_GIRLS || v->partner >= ARCADE_GIRLS) break;
+        portrait(c, v->girl, mid - 120.0f, y, 56.0f);
+        portrait(c, v->partner, mid + 64.0f, y, 56.0f);
+        recomp_canvas_text_at(c, mid, y + 14.0f, 22.0f, RECOMP_CANVAS_CENTER, RECOMP_CANVAS_FONT_DISPLAY,
+            with_alpha(WHITE, a), with_alpha(INK, a), "&");
+        line_clear(&line);
+        credit_text(c, mid - 92.0f, y + 58.0f, 13.0f, RECOMP_CANVAS_CENTER, WHITE, a, arcade_ui_girl_name(v->girl));
+        credit_text(c, mid + 92.0f, y + 58.0f, 13.0f, RECOMP_CANVAS_CENTER, WHITE, a, arcade_ui_girl_name(v->partner));
+        break;
+    case CREDIT_CAST:
+        /* Two to a row, in character select's order. */
+        for (unsigned slot = 0u; slot < ARCADE_GIRLS; ++slot) {
+            const uint8_t g = arcade_ui_pick_girl_at(slot);
+            const float row_y = y + (float)(slot / 2u) * 72.0f;
+            if (row_y < -50.0f || row_y + 18.0f > SCREEN_H - 10.0f) continue;
+            const bool left = slot % 2u == 0u;
+            const float px = left ? mid - 150.0f : mid + 94.0f;
+            portrait(c, g, px, row_y, 56.0f);
+            credit_text(c, left ? px + 66.0f : px - 10.0f, row_y + 18.0f, 18.0f,
+                left ? RECOMP_CANVAS_LEFT : RECOMP_CANVAS_RIGHT, WHITE, credit_edge(row_y), arcade_ui_girl_name(g));
+        }
+        break;
+    default: break;
+    }
+}
+
+static float credits_height(void)
+{
+    float total = 0.0f;
+    for (unsigned i = 0u; i < sizeof credits_roll / sizeof credits_roll[0]; ++i) {
+        total += credit_height(credits_roll[i].kind);
+    }
+    return total;
+}
+
+static uint32_t credits_roll_frames(void)
+{
+    return (uint32_t)((SCREEN_H + credits_height()) / CREDITS_SPEED * (float)FPS);
+}
+
+uint32_t arcade_ui_credits_frames(void)
+{
+    return credits_roll_frames() + CREDITS_HOLD_FRAMES;
+}
+
+static void draw_credits(RecompCanvas *c, const ArcadeUiView *v)
+{
+    const uint32_t roll_frames = credits_roll_frames();
+    const uint32_t all_frames = roll_frames + CREDITS_HOLD_FRAMES;
+    /* A soft shade down the middle keeps the text readable over the sand
+       and leaves the scene clear at the sides. */
+    const float in = ease(v->frame, 0u, 60u);
+    const float out = 1.0f - ease(v->frame, all_frames - 30u, 30u);
+    static const float widths[3] = {420.0f, 340.0f, 260.0f};
+    for (unsigned i = 0u; i < 3u; ++i) {
+        recomp_canvas_fill(c, SCREEN_W * 0.5f - widths[i] * 0.5f, 0.0f, widths[i], SCREEN_H, 0.0f,
+            with_alpha(0x16001A33u, in * out), with_alpha(0x22001A33u, in * out));
+    }
+
+    const unsigned count = sizeof credits_roll / sizeof credits_roll[0];
+    /* The roll enters at the bottom and leaves the top by the hold. */
+    float y = SCREEN_H - CREDITS_SPEED / (float)FPS * (float)(v->frame < roll_frames ? v->frame : roll_frames);
+    for (unsigned i = 0u; i < count; ++i) {
+        const float h = credit_height(credits_roll[i].kind);
+        if (y + h > -80.0f && y < SCREEN_H) {
+            /* Fade at the top and bottom edges. */
+            credit_draw(c, v, credits_roll[i].kind, credits_roll[i].text, y, credit_edge(y));
+        }
+        y += h;
+    }
+
+    /* Then the final score, until the song ends. */
+    const float hold = ease(v->frame, roll_frames - 2u * FPS, 60u) * out;
+    if (hold > 0.0f) {
+        heading(c, SCREEN_W * 0.5f, 170.0f, 20.0f, RECOMP_CANVAS_CENTER, with_alpha(GOLD, hold), "FINAL SCORE");
+        Line line;
+        line_clear(&line);
+        put_number(&line, count_up(v->score, v->frame, roll_frames - FPS, 2u * FPS));
+        heading(c, SCREEN_W * 0.5f, 196.0f, 52.0f, RECOMP_CANVAS_CENTER, with_alpha(WHITE, hold), line.text);
+        if (v->girl < ARCADE_GIRLS && v->partner < ARCADE_GIRLS) {
+            line_clear(&line);
+            team_name(&line, v->girl, v->partner);
+            text(c, SCREEN_W * 0.5f, 262.0f, 17.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFFFFE3EEu, hold), line.text);
+        }
+    }
+}
+
 /* ---- Transition --------------------------------------------------------------- */
 
 /* Black over the whole window: fades in over 12 frames, then holds while
@@ -1414,6 +1607,7 @@ void arcade_ui_draw(const ArcadeUiView *view, RecompCanvas *canvas)
     case ARCADE_UI_GAME_OVER: draw_game_over(canvas, view); break;
     case ARCADE_UI_OPERATOR: draw_operator(canvas, view); break;
     case ARCADE_UI_TRANSITION: draw_transition(canvas, view); break;
+    case ARCADE_UI_CREDITS: draw_credits(canvas, view); break;
     case ARCADE_UI_LESSON_SERVE:
     case ARCADE_UI_LESSON_PASS:
     case ARCADE_UI_LESSON_SPIKE:
