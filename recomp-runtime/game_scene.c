@@ -517,6 +517,9 @@ RecompFunction recomp_game_scene_lookup_manual(uint32_t address)
         address != 0x000af160u && address != 0x001435a0u && address != 0x000c1680u) {
         return NULL;
     }
+    /* Arcade mode owns the boot logos even when the hand-owned scene path
+       is off, so that startup_movie can skip them. */
+    if (address == 0x000a4e00u && skip_startup_movie()) return startup_movie;
     /* This lookup runs on every dispatched call to a hand owner. */
     static int enabled = -1;
     if (enabled < 0) {
