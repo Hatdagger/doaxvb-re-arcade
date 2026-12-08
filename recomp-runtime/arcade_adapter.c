@@ -722,9 +722,10 @@ static void pick_team(void)
      +0x12 byte           strength class, 0-2, compared between two girls
                           with a random draw (0xBE330)
      +0x13 byte           percent chance of her harder serve (0x17740)
-   How each maps onto the profile's ratings is a reading of that code, not
-   the game's own words; BLOCK and JUMP have no field of their own yet and
-   take the nearest one. */
+   The profile shows four of them (the user's choice): POWER the strength
+   class, SERVE the hard-serve chance, REACH how far she goes for a ball,
+   SPEED the zone she covers. The names are a reading of that code, not the
+   game's own words. */
 enum { GIRL_TABLE = 0x002BDAF8u, GIRL_RECORD = 20 };
 
 static float girl_field(uint8_t girl, unsigned stat)
@@ -733,11 +734,9 @@ static float girl_field(uint8_t girl, unsigned stat)
     float value;
 
     switch (stat) {
+    case ARCADE_UI_POWER: return (float)record[0x12];
     case ARCADE_UI_SERVE: return (float)record[0x13];
-    case ARCADE_UI_SPIKE:
-    case ARCADE_UI_BLOCK: return (float)record[0x12];
-    case ARCADE_UI_RECEIVE:
-    case ARCADE_UI_JUMP: memcpy(&value, record + 0x0C, sizeof value); return value;
+    case ARCADE_UI_REACH: memcpy(&value, record + 0x0C, sizeof value); return value;
     default: memcpy(&value, record + 0x04, sizeof value); return value;
     }
 }

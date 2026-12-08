@@ -49,12 +49,10 @@ typedef enum ArcadeUiScreen {
 
 /* The girl profile's ratings on the pick screens, top to bottom. */
 typedef enum ArcadeUiStat {
-    ARCADE_UI_SERVE = 0,
-    ARCADE_UI_SPIKE,
-    ARCADE_UI_BLOCK,
-    ARCADE_UI_RECEIVE,
+    ARCADE_UI_POWER = 0,
+    ARCADE_UI_SERVE,
+    ARCADE_UI_REACH,
     ARCADE_UI_SPEED,
-    ARCADE_UI_JUMP,
     ARCADE_UI_STATS
 } ArcadeUiStat;
 

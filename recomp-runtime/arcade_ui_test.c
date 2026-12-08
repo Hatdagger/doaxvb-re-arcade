@@ -151,14 +151,14 @@ int main(void)
     arcade_ui_draw(&view, &canvas);
     check(shows("CHOOSE YOUR PARTNER") && shows("Hitomi") && shows("YOU"), "the partner pick marks the player's girl");
     check(shows("PROFILE") && shows("Ratings to come") && shows("?"), "ratings not read yet show as unknown");
-    const uint8_t ratings[ARCADE_UI_STATS] = {6u, 9u, 4u, 2u, 7u, 9u};
+    const uint8_t ratings[ARCADE_UI_STATS] = {6u, 9u, 2u, 9u};
     memcpy(view.rating, ratings, sizeof ratings);
     view.ratings_known = true;
     arcade_ui_draw(&view, &canvas);
-    check(shows("Strong: Spike") && shows("Weak: Receive"), "the profile names her best and worst");
+    check(shows("Strong: Serve") && shows("Weak: Reach"), "the profile names her best and worst");
     unsigned top = 99u, worst = 99u;
     arcade_ui_profile_extremes(ratings, &top, &worst);
-    check(top == ARCADE_UI_SPIKE && worst == ARCADE_UI_RECEIVE, "a tie goes to the first stat");
+    check(top == ARCADE_UI_SERVE && worst == ARCADE_UI_REACH, "a tie goes to the first stat");
     view.ratings_known = false;
 
     view.screen = ARCADE_UI_MATCH;

@@ -398,7 +398,7 @@ static void countdown_ring(RecompCanvas *c, float cx, float cy, float r, uint8_t
 
 const char *arcade_ui_stat_name(unsigned stat)
 {
-    static const char *const names[ARCADE_UI_STATS] = {"Serve", "Spike", "Block", "Receive", "Speed", "Jump"};
+    static const char *const names[ARCADE_UI_STATS] = {"Power", "Serve", "Reach", "Speed"};
     return stat < ARCADE_UI_STATS ? names[stat] : "";
 }
 
@@ -413,7 +413,7 @@ void arcade_ui_profile_extremes(const uint8_t rating[ARCADE_UI_STATS], unsigned 
     *worst = lo;
 }
 
-/* The girl under the cursor: six rating bars, then her best and worst. */
+/* The girl under the cursor: four rating bars, then her best and worst. */
 static void draw_profile(RecompCanvas *c, const ArcadeUiView *v)
 {
     const float in = ease(v->frame, 10u, 24u);
@@ -423,7 +423,7 @@ static void draw_profile(RecompCanvas *c, const ArcadeUiView *v)
     ink(c, x + w - 16.0f, y + 10.0f, 15.0f, RECOMP_CANVAS_RIGHT, INK, arcade_ui_girl_name(v->cursor));
     const float bar_x = x + 78.0f, seg_w = 8.8f, seg_gap = 1.6f;
     for (unsigned s = 0u; s < ARCADE_UI_STATS; ++s) {
-        const float ry = y + 36.0f + (float)s * 21.0f;
+        const float ry = y + 40.0f + (float)s * 30.0f;
         ink(c, x + 16.0f, ry, 13.0f, RECOMP_CANVAS_LEFT, INK, arcade_ui_stat_name(s));
         const uint8_t r = v->rating[s] > 10u ? 10u : v->rating[s];
         /* Bars fill in as the profile slides in. */
