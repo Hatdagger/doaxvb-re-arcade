@@ -285,9 +285,11 @@ int main(void)
             check(shows(topics[n]), "a live lesson is titled");
             for (uint32_t i = 0u; i < canvas.count; ++i) {
                 const RecompCanvasItem *it = &canvas.item[i];
-                check(it->kind != RECOMP_CANVAS_FILL || it->h < 120.0f, "a live lesson never dims the match");
+                check(it->kind != RECOMP_CANVAS_FILL || (it->h < 70.0f && it->x + it->w <= 480.0f),
+                    "a live lesson never dims the match and keeps clear of the demo's logo");
                 if (frame >= 30u && it->kind == RECOMP_CANVAS_TEXT) {
-                    check(it->y >= 340.0f, "a live lesson stays in the lower third");
+                    check(it->y >= 405.0f, "a live lesson stays below the players' feet");
+                    check(it->x < 470.0f, "live lesson text stays in its strip, clear of the logo");
                 }
             }
             for (unsigned r = 0u; steps[n][r] != NULL; ++r) seen[r] = seen[r] || shows(steps[n][r]);

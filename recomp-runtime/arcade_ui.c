@@ -198,18 +198,23 @@ static void portrait(RecompCanvas *c, uint8_t girl, float x, float y, float size
 
 /* Credits, bottom right; the coin count towards the next credit when a
    credit costs more than one coin. */
+static void credit_line(Line *line, const ArcadeUiView *v)
+{
+    line_clear(line);
+    if (v->free_play) {
+        put(line, "FREE PLAY");
+    } else {
+        put_plain(put(line, "CREDIT "), v->credits);
+        if (v->coins_per_credit > 1u && v->coins != 0u) {
+            put(put_plain(put(put_plain(put(line, "  ("), v->coins), "/"), v->coins_per_credit), ")");
+        }
+    }
+}
+
 static void credits(RecompCanvas *c, const ArcadeUiView *v)
 {
     Line line;
-    line_clear(&line);
-    if (v->free_play) {
-        put(&line, "FREE PLAY");
-    } else {
-        put_plain(put(&line, "CREDIT "), v->credits);
-        if (v->coins_per_credit > 1u && v->coins != 0u) {
-            put(put_plain(put(put_plain(put(&line, "  ("), v->coins), "/"), v->coins_per_credit), ")");
-        }
-    }
+    credit_line(&line, v);
     text(c, SCREEN_W - 18.0f, SCREEN_H - 26.0f, 15.0f, RECOMP_CANVAS_RIGHT, WHITE, line.text);
 }
 
@@ -1340,52 +1345,60 @@ static unsigned scene_rules(RecompCanvas *c, const Court *k, const ArcadeUiView 
     return t < 0.6f ? 0u : (our_serve == (won[rally] == 0u) ? 0u : 1u);
 }
 
-/* Over the live CPU demo: a lower-third caption, no court and no dimming,
-   so the real match stays in view. Up to three steps at a time, paging
-   through the lesson (the serve lesson is shown for 6 s after a point,
-   the others for 10 s). */
-enum { LIVE_ROWS = 3, LIVE_PAGE_SERVE = 180, LIVE_PAGE = 300, LIVE_STRIP_Y = 356, LIVE_STRIP_H = 90 };
+/* Over the live CPU demo: a thin caption along the bottom edge, no court
+   and no dimming, so the real match stays in view. It keeps below the
+   players' feet and clear of the demo's logo at the bottom right. Two
+   steps at a time, paging through the lesson in the 10 s it shows. */
+enum { LIVE_ROWS = 2, LIVE_LESSON_FRAMES = 600, LIVE_STRIP_Y = 410, LIVE_STRIP_H = 60, LIVE_STRIP_W = 474 };
 
 static void draw_lesson_live(RecompCanvas *c, const ArcadeUiView *v, unsigned n)
 {
     const Lesson *lesson = &lessons[n];
     const float in = ease(v->frame, 0u, 18u);
-    const float y = (float)LIVE_STRIP_Y + (1.0f - in) * 24.0f, h = (float)LIVE_STRIP_H;
-    banner(c, y, h, 0xB0FFFFFFu, 0x98D5F1FAu, in); /* the match shows through */
+    const float y = (float)LIVE_STRIP_Y + (1.0f - in) * 20.0f, h = (float)LIVE_STRIP_H;
+    const float w = (float)LIVE_STRIP_W;
+    /* A light card at the bottom left, the match showing through. */
+    recomp_canvas_fill(c, 6.0f, y, w - 6.0f, h, 12.0f, with_alpha(0xB0FFFFFFu, in), with_alpha(0x98D5F1FAu, in));
+    recomp_canvas_frame(c, 6.0f, y, w - 6.0f, h, 12.0f, 1.5f, with_alpha(0xE0FFFFFFu, in));
 
-    /* Left: the topic and which of the four lessons this is. */
-    const float lx = 24.0f;
-    ink(c, lx, y + 12.0f, 13.0f, RECOMP_CANVAS_LEFT, with_alpha(0xFFD08A00u, in), "HOW TO PLAY");
-    ink(c, lx, y + 30.0f, 20.0f, RECOMP_CANVAS_LEFT, with_alpha(INK, in), lesson->topic);
+    /* Left: the topic, which of the four lessons, and the coin prompt. */
+    const float lx = 18.0f;
+    ink(c, lx, y + 5.0f, 11.0f, RECOMP_CANVAS_LEFT, with_alpha(0xFFD08A00u, in), "HOW TO PLAY");
     for (unsigned i = 0u; i < ARCADE_UI_LESSONS; ++i) {
-        recomp_canvas_arc(c, lx + 5.0f + 14.0f * (float)i, y + 66.0f, i == n ? 4.5f : 3.0f, 0.0f, 1.0f,
+        recomp_canvas_arc(c, lx + 92.0f + 11.0f * (float)i, y + 12.0f, i == n ? 3.5f : 2.5f, 0.0f, 1.0f,
             with_alpha(i == n ? CORAL : GREY, in));
     }
+    ink(c, lx, y + 19.0f, 17.0f, RECOMP_CANVAS_LEFT, with_alpha(INK, in), lesson->topic);
+    if (blink(v->frame, 36u)) {
+        ink(c, lx, y + 41.0f, 13.0f, RECOMP_CANVAS_LEFT, with_alpha(has_credit(v) ? 0xFFD08A00u : CORAL, in),
+            has_credit(v) ? "PUSH START" : "INSERT COIN");
+    }
+    /* The credits too live in the strip: the bottom right is the demo's logo. */
+    Line line;
+    credit_line(&line, v);
+    ink(c, lx + 96.0f, y + 42.0f, 11.0f, RECOMP_CANVAS_LEFT, with_alpha(0xFF2E4E6Eu, in), line.text);
 
-    /* Right: the steps, a page at a time, split evenly. */
+    /* Right: the steps, two at a time, split evenly over the lesson. */
     const unsigned pages = (lesson->rows + LIVE_ROWS - 1u) / LIVE_ROWS;
     const unsigned per = (lesson->rows + pages - 1u) / pages;
-    const uint32_t page_frames = n == 0u ? LIVE_PAGE_SERVE : LIVE_PAGE;
+    const uint32_t page_frames = LIVE_LESSON_FRAMES / pages;
     const unsigned page = (unsigned)(v->frame / page_frames) % pages;
     const uint32_t since = v->frame % page_frames;
     const unsigned first = page * per;
     const unsigned last = first + per < lesson->rows ? first + per : lesson->rows;
     bool any_input = false;
     for (unsigned i = 0u; i < lesson->rows; ++i) any_input = any_input || lesson->row[i].input != INPUT_NONE;
-    const float rx = 256.0f, row_h = 28.0f;
-    const float top = y + (h - row_h * (float)(last - first)) * 0.5f;
+    const float rx = 184.0f, row_h = 27.0f;
+    const float top = y + (h - row_h * (float)(last - first)) * 0.5f + 1.0f;
     for (unsigned i = first; i < last; ++i) {
         const LessonRow *row = &lesson->row[i];
         const float a = in * ease(since, (i - first) * 6u, 14u);
-        const float ry = top + (float)(i - first) * row_h, ox = (1.0f - a) * 20.0f;
-        badge(c, rx + ox, ry + 3.0f, row->input, a);
-        const float tx = rx + ox + (any_input ? 58.0f : 16.0f);
-        ink(c, tx, ry, 14.0f, RECOMP_CANVAS_LEFT, with_alpha(INK, a), row->title);
-        ink(c, tx, ry + 15.0f, 11.5f, RECOMP_CANVAS_LEFT, with_alpha(0xFF2E4E6Eu, a), row->detail);
+        const float ry = top + (float)(i - first) * row_h, ox = (1.0f - a) * 16.0f;
+        badge(c, rx + ox, ry + 2.0f, row->input, a);
+        const float tx = rx + ox + (any_input ? 56.0f : 12.0f);
+        ink(c, tx, ry - 1.0f, 13.0f, RECOMP_CANVAS_LEFT, with_alpha(INK, a), row->title);
+        ink(c, tx, ry + 13.0f, 11.0f, RECOMP_CANVAS_LEFT, with_alpha(0xFF2E4E6Eu, a), row->detail);
     }
-
-    coin_prompt(c, v, SCREEN_H - 30.0f, 18.0f);
-    credits(c, v);
 }
 
 static void draw_lesson(RecompCanvas *c, const ArcadeUiView *v)
