@@ -807,7 +807,7 @@ static void draw_operator(RecompCanvas *c, const ArcadeUiView *v)
     panel(c, x, y, w, h, 1.0f);
     ink(c, SCREEN_W * 0.5f, y + 14.0f, 24.0f, RECOMP_CANVAS_CENTER, INK, "OPERATOR SETTINGS");
     static const char *const labels[ARCADE_UI_OP_ROWS] = {
-        "COINS PER CREDIT", "FREE PLAY", "CONTINUE TIME", "SWIMSUITS PER ROUND",
+        "COINS PER CREDIT", "FREE PLAY", "CONTINUE TIME", "SWIMSUITS PER ROUND", "RUN LENGTH",
         "RESET HIGH SCORES", "RESET UNLOCKS", "SAVE AND EXIT"};
     for (unsigned r = 0u; r < ARCADE_UI_OP_ROWS; ++r) {
         const float ry = y + 56.0f + (float)r * 34.0f + (r >= ARCADE_UI_OP_RESET_SCORES ? 12.0f : 0.0f);
@@ -822,6 +822,12 @@ static void draw_operator(RecompCanvas *c, const ArcadeUiView *v)
             case ARCADE_UI_OP_FREE_PLAY: put(&line, v->config->free_play ? "ON" : "OFF"); break;
             case ARCADE_UI_OP_CONTINUE_SECONDS: put(put_plain(&line, v->config->continue_seconds), " SEC"); break;
             case ARCADE_UI_OP_SUITS_PER_ROUND: put_plain(&line, v->config->suits_per_round); break;
+            case ARCADE_UI_OP_RUN_LENGTH: {
+                const uint8_t n = v->config->rounds != 0u ? v->config->rounds : ARCADE_ROUNDS;
+                put(put(put_plain(put(&line, n <= 3u ? "SHORT " : n <= 6u ? "REGULAR " : "EXTENDED "), n), ""),
+                    " ROUNDS");
+                break;
+            }
             default: break;
             }
         }

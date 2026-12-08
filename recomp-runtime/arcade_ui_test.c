@@ -249,6 +249,20 @@ int main(void)
     arcade_ui_draw(&view, &canvas);
     check(shows("JUMP SERVE") && shows("UNDERHAND") && shows("OVERHAND"), "the three serves");
 
+    /* The operator menu shows the run length by name. */
+    {
+        static ArcadeConfig op;
+        arcade_config_default(&op);
+        arcade_config_set_rounds(&op, 3u);
+        const ArcadeConfig *was = view.config;
+        view.config = &op;
+        view.screen = ARCADE_UI_OPERATOR;
+        view.cursor = ARCADE_UI_OP_RUN_LENGTH;
+        arcade_ui_draw(&view, &canvas);
+        check(shows("RUN LENGTH") && shows("SHORT 3 ROUNDS"), "the operator menu shows the run length");
+        view.config = was;
+    }
+
     /* What the game side publishes is what the presenter takes. */
     static RecompCanvas taken;
     recomp_overlay_canvas_publish(&canvas);
