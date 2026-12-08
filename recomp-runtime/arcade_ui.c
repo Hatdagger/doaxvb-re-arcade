@@ -518,21 +518,22 @@ static void draw_pick_run(RecompCanvas *c, const ArcadeUiView *v)
         ink(c, mid, cy + 128.0f, 16.0f, RECOMP_CANVAS_CENTER, with_alpha(INK, a), "ROUNDS");
         ink(c, mid, cy + 152.0f, 13.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFF3A5A7Au, a), minutes[i]);
 
-        /* One pip a round; a bonus stage after a round rings its pip. */
+        /* One pip a round, then what clearing them all wins: every suit
+           the run awards goes to all the girls, and the ending plays. */
         const float pip = 16.0f, px = mid - pip * (float)(rounds - 1u) * 0.5f;
-        bool hopping = false, casino = false;
         for (uint8_t r = 1u; r <= rounds; ++r) {
-            const float x = px + pip * (float)(r - 1u), y = cy + 192.0f;
-            const ArcadeBonus bonus = arcade_bonus_after_round(rounds, r);
-            recomp_canvas_arc(c, x, y, 4.5f, 0.0f, 1.0f, with_alpha(r == rounds ? CORAL : AQUA, a));
-            if (bonus != ARCADE_BONUS_NONE) {
-                recomp_canvas_arc(c, x, y, 8.0f, 1.5f, 1.0f, with_alpha(GOLD, a));
-                hopping = hopping || bonus == ARCADE_BONUS_HOPPING;
-                casino = casino || bonus == ARCADE_BONUS_CASINO;
-            }
+            recomp_canvas_arc(c, px + pip * (float)(r - 1u), cy + 176.0f, 4.5f, 0.0f, 1.0f,
+                with_alpha(r == rounds ? CORAL : AQUA, a));
         }
-        if (hopping) ink(c, mid, cy + 210.0f, 12.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFFB07800u, a), "+ HOPPING BONUS");
-        if (casino) ink(c, mid, cy + 228.0f, 12.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFFB07800u, a), "+ CASINO BONUS");
+        const unsigned per_round = v->config != NULL && v->config->suits_per_round != 0u ? v->config->suits_per_round : 1u;
+        recomp_canvas_fill(c, cx + 10.0f, cy + 190.0f, col_w - 20.0f, 62.0f, 9.0f, with_alpha(0xFFFFF1C2u, a),
+            with_alpha(0xFFFFE08Au, a));
+        ink(c, mid, cy + 194.0f, 11.0f, RECOMP_CANVAS_CENTER, with_alpha(0xFFB07800u, a), "FULL CLEAR PRIZE");
+        line_clear(&line);
+        put(put_plain(&line, rounds * per_round), " SWIMSUITS");
+        ink(c, mid, cy + 208.0f, 15.0f, RECOMP_CANVAS_CENTER, with_alpha(INK, a), line.text);
+        ink(c, mid, cy + 226.0f, 11.0f, RECOMP_CANVAS_CENTER, with_alpha(INK, a), "FOR EVERY GIRL");
+        ink(c, mid, cy + 238.0f, 11.0f, RECOMP_CANVAS_CENTER, with_alpha(CORAL, a), "+ THE ENDING");
         if (here) {
             recomp_canvas_frame(c, cx - 2.0f, cy - 2.0f, col_w + 4.0f, col_h + 4.0f, 16.0f, 3.0f, CORAL);
             recomp_canvas_arrow(c, mid - 8.0f, cy + col_h + 10.0f + 3.0f * pulse(v->frame, 50u), 16.0f, 10.0f,
