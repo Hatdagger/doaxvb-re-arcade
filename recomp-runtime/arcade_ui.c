@@ -452,13 +452,13 @@ static void draw_profile(RecompCanvas *c, const ArcadeUiView *v)
     }
 }
 
-/* The run's length, first after START when the operator offers a choice:
+/* The run's length, after the team when the operator offers a choice:
    three cards over the turning island, the ones not offered greyed out.
    A placeholder layout; the overlay thread owns its look. */
 static void draw_pick_run(RecompCanvas *c, const ArcadeUiView *v)
 {
     static const uint8_t lengths[3] = {ARCADE_ROUNDS_SHORT, ARCADE_ROUNDS_REGULAR, ARCADE_ROUNDS};
-    static const char *const names[3] = {"SHORT", "REGULAR", "EXTENDED"};
+    static const char *const names[3] = {"WEEKEND TRIP", "NORMAL VACATION", "EXTENDED STAY"};
     const float in = ease(v->frame, 0u, 24u);
     heading(c, SCREEN_W * 0.5f, 84.0f, 30.0f, RECOMP_CANVAS_CENTER, with_alpha(WHITE, in), "CHOOSE YOUR RUN");
     if (v->seconds_total != 0u) countdown_ring(c, SCREEN_W - 50.0f, 46.0f, 28.0f, v->seconds_left, v->seconds_total, v->frame);

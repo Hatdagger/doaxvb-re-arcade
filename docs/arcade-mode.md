@@ -52,10 +52,11 @@ limiting them to unlocked ones waits for a release.
 - **Run.** START with a credit opens team select: the player picks a girl,
   her swimsuit and a partner. Then the run's rounds follow, each against a
   new CPU pair on a new court.
-- **Run length.** **Short** 3 rounds, **regular** 6 or **extended** 8. By
-  default the player picks it first after START (CHOOSE YOUR RUN, left and
-  right, A or START, 20 s keeps the preselected one; B on the girl pick goes
-  back to it). The operator sets which lengths are offered and the
+- **Run length.** **Weekend Trip** 3 rounds, **Normal Vacation** 6 or
+  **Extended Stay** 8. By default the player picks it after the girl and
+  partner, in three columns with Weekend Trip highlighted first (left and
+  right, A or START, or the 20 s timer picks the highlighted one; B goes
+  back to the partner). The operator sets which lengths are offered and the
   preselected one: all, some, or one/none, which shows no choice
   (`RECOMP_ARCADE_RUNS`, e.g. `3,6,8` or `6`, and `RECOMP_ARCADE_ROUNDS` for
   the preselected one, until the operator menu stores them). A run keeps the
