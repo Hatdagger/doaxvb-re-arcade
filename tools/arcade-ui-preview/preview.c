@@ -416,10 +416,9 @@ static void step(void)
             select_frames = 0u;
         }
         if (view.live) {
-            /* The CPU demo, as on the cabinet: the serve lesson for 6 s
-               (after a point), then pass, spike and rules for 10 s each. */
+            /* The CPU demo, as on the cabinet: each lesson for 10 s in turn. */
             const unsigned n = arcade_ui_lesson_of(view.screen);
-            if (view.frame >= (n == 0u ? 360u : 600u)) {
+            if (view.frame >= 600u) {
                 go((ArcadeUiScreen)(ARCADE_UI_LESSON_SERVE + (n + 1u) % ARCADE_UI_LESSONS), 0u);
                 view.live = true;
             }
