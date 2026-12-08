@@ -662,7 +662,7 @@ static bool game_select(void)
 static void begin_pick(void)
 {
     pick_step = 0u;
-    pick_cursor = run.girl < ARCADE_GIRLS ? run.girl : 0u;
+    pick_cursor = run.girl < ARCADE_GIRLS ? run.girl : arcade_ui_pick_girl_at(0u);
     picked_girl = ARCADE_NO_GIRL;
     pick_frames = 0u;
 }
@@ -898,7 +898,9 @@ static ArcadeUiScreen pick_screen(uint8_t scene)
         if ((scene != SCENE_MENU && scene != SCENE_TITLE) || game_select()) return ARCADE_UI_NONE;
         return pick_step == 0u ? ARCADE_UI_PICK_GIRL : ARCADE_UI_PICK_PARTNER;
     case ARCADE_MATCH:
-        if (scene != SCENE_MATCH) return ARCADE_UI_NONE;
+        /* Between the picks or a won round and the next match: black, so
+           the title's exit and the main menu never show. */
+        if (scene != SCENE_MATCH) return game_select() ? ARCADE_UI_NONE : ARCADE_UI_TRANSITION;
         if (result_taken) return ARCADE_UI_ROUND_CLEAR;
         if (ui_screen == ARCADE_UI_ROUND_INTRO && ui_frame >= ROUND_INTRO_FRAMES) return ARCADE_UI_MATCH;
         if (ui_screen == ARCADE_UI_MATCH) return ARCADE_UI_MATCH;
