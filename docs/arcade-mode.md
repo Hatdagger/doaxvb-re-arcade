@@ -431,6 +431,33 @@ playing the ending movie. Static look at the USA disc, 8 Dec 2026.
   (MPEG-1 video plus an ADX audio stream), so hiding the video means drawing
   over the movie's frames. Playing member 6 through the BGM player avoids it.
 
+### Finale camera hold
+
+The runtime side of the still sunset shot (`free_camera_adapter.h`):
+
+- `recomp_free_camera_hold(eye, target, fov)` puts the pose in the game's
+  camera object at every camera build (`0x23B10`) until
+  `recomp_free_camera_release()`; fov <= 0 keeps the game's. It hides the
+  game's 2D overlay (task `0x8A970`) and the free camera's panel, and
+  leaves the controller to the game and the arcade.
+- `recomp_scene_hide_girls(mask)` hides the match slots whose bits are set
+  (bit n is slot n: player, opponent, partner, opponent) by moving their
+  skeletons 100 units below the ground after each skeleton build
+  (`0xB01E0`); 0 shows them again.
+- In arcade mode both hooks and the task-switch hook are installed without
+  `RECOMP_FREE_CAMERA`, so `recomp_scene_freeze_set(true)` also works there.
+- Checked headless on stage 5 (8 Dec 2026), arcade mode without the free
+  camera: the pose held, the score and portraits were gone, mask `0x0E`
+  left only the player's girl, and the sea kept moving with the match
+  frozen while she stood still.
+- Open: while frozen the game's pad poll does not run, so the arcade sees
+  no input for name entry unless the finale samples the pads itself (as
+  the free camera's frame hook does) or holds the match without freezing.
+- `RECOMP_FINALE_TEST=stage` (or `net`, from behind the net) is a
+  debug-only switch: it sets every court to stage 5, then 240 camera builds
+  into a match holds the pose, hides slots 1 to 3 and freezes. It goes once
+  the finale calls the hold.
+
 ## Swimsuit prices
 
 Static read of the USA XBE's item records (table `0x3003E8`, a pointer per

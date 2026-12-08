@@ -26,6 +26,22 @@ void recomp_free_camera_frame_character(void);
 /* Once a frame: fills the runtime overlay while the camera flies. */
 void recomp_free_camera_overlay(bool viewer);
 
+/* Holds the game's camera still at eye, looking at target, with the
+   vertical field of view fov in radians (fov <= 0 keeps the game's). The
+   pose is put in at every camera build until recomp_free_camera_release(),
+   and calling it again, every frame if need be, moves it. While held the
+   game's 2D overlay and the free camera's panel are hidden; the controller
+   is left to the game and the arcade. Works with or without
+   RECOMP_FREE_CAMERA in arcade mode (RECOMP_ARCADE=1). */
+void recomp_free_camera_hold(const float eye[3], const float target[3], float fov);
+/* Gives the camera back to the game and shows the game's overlay again. */
+void recomp_free_camera_release(void);
+bool recomp_free_camera_holding(void);
+/* Hides the match slots whose bit is set in slot_mask (bit n is slot n:
+   player, opponent, partner, opponent) by moving their skeletons far below
+   the ground; 0 shows them all again. */
+void recomp_scene_hide_girls(uint8_t slot_mask);
+
 #ifdef __cplusplus
 }
 #endif
