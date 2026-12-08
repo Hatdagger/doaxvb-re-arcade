@@ -75,6 +75,14 @@ RecompCanvasItem *recomp_canvas_fill(RecompCanvas *canvas, float x, float y, flo
     return item;
 }
 
+RecompCanvasItem *recomp_canvas_panel(RecompCanvas *canvas, float x, float y, float w, float h, float radius,
+    uint32_t top, uint32_t bottom)
+{
+    RecompCanvasItem *item = recomp_canvas_fill(canvas, x, y, w, h, radius, top, bottom);
+    if (item != NULL) item->kind = RECOMP_CANVAS_PANEL;
+    return item;
+}
+
 RecompCanvasItem *recomp_canvas_frame(RecompCanvas *canvas, float x, float y, float w, float h, float radius,
     float thickness, uint32_t argb)
 {

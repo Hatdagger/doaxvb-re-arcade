@@ -805,6 +805,7 @@ if(RECOMP_PROGRAM_DIR)
         arcade_adapter.c
         arcade_vacation.c
         game_font.c
+        overlay_skin_game.c
         ui_log.c
         d3d_creation_model.c
         d3d_creation_adapter.c

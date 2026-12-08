@@ -11,6 +11,7 @@
 #include "input_adapter.h"
 #include "free_camera_adapter.h"
 #include "arcade_adapter.h"
+#include "overlay_skin_game.h"
 #include "viewer_menu_adapter.h"
 #include "scene_freeze_adapter.h"
 #include "input_host_win32.h"
@@ -955,6 +956,8 @@ std::vector<AnalogPulse> inputAnalogPulses;
     /* Arcade mode reads the pads for coins, START and name entry, and hides
        buttons from the game where it owns the screen. */
     if (recomp_arcade_enabled()) {
+        /* Arcade mode's overlays use the game's own font and panels. */
+        recomp_overlay_set_skin_loader(recomp_overlay_game_skin);
         recomp_arcade_set_source(recomp_free_camera_sample);
         recomp_input_adapter_set_source(recomp_arcade_sample);
     }

@@ -68,9 +68,177 @@ void load_canvas_fonts(float target_height)
     if (canvas_font[1] == nullptr) canvas_font[1] = canvas_font[0];
 }
 
+/* The game's own lettering and panel (overlay_canvas.h's skin), baked
+   into ImGui's font atlas as custom rectangles when there is one. */
+ImFont *skin_font = nullptr;
+struct SkinPiece {
+    int rect = -1;
+    float width = 0.0f, height = 0.0f;
+    ImVec2 uv0, uv1;
+};
+SkinPiece panel_fill[RECOMP_OVERLAY_SKIN_PIECES], panel_shadow[RECOMP_OVERLAY_SKIN_PIECES];
+float panel_border = 0.0f;
+bool skin_panels = false;
+
+void copy_into_atlas(unsigned char *atlas, int atlas_width, int x, int y, const RecompOverlaySkinImage &image, int sx,
+    int sy, int width, int height)
+{
+    for (int row = 0; row < height; ++row) {
+        const uint8_t *from = image.rgba + ((size_t)(sy + row) * image.width + (size_t)sx) * 4u;
+        unsigned char *to = atlas + ((size_t)(y + row) * (size_t)atlas_width + (size_t)x) * 4u;
+        for (int i = 0; i < width * 4; ++i) to[i] = from[i];
+    }
+}
+
+void add_skin(const RecompOverlaySkin &skin)
+{
+    ImGuiIO &io = ImGui::GetIO();
+    skin_font = nullptr;
+    skin_panels = false;
+    if (skin.atlas.rgba == nullptr || skin.glyph_height <= 0.0f) return;
+
+    /* A host font with only a space; every other glyph is the game's. */
+    static const ImWchar space_only[] = {0x20, 0x20, 0};
+    ImFontConfig config{};
+    config.SizePixels = skin.glyph_height;
+    config.GlyphRanges = space_only;
+    skin_font = io.Fonts->AddFontDefault(&config);
+
+    /* Codes the game has no letter for share its "unknown" box; lower case
+       borrows the capital so names read as written. */
+    const RecompOverlaySkinGlyph &box = skin.glyph[0x01];
+    auto real = [&](unsigned code) {
+        const RecompOverlaySkinGlyph &g = skin.glyph[code];
+        return g.present && g.width != 0u && !(box.present && g.x == box.x && g.y == box.y);
+    };
+    int glyph_rect[256];
+    unsigned glyph_from[256];
+    for (unsigned code = 0u; code < 256u; ++code) {
+        glyph_rect[code] = -1;
+        unsigned from = code;
+        if (!real(from) && code >= 'a' && code <= 'z') from = code - 'a' + 'A';
+        glyph_from[code] = from;
+        if (code == 0x20u) {
+            glyph_rect[code] = io.Fonts->AddCustomRectFontGlyph(skin_font, 0x20, 1, 1,
+                skin.glyph[0x20].advance != 0u ? skin.glyph[0x20].advance : 16.0f);
+        } else if (code > 0x20u && real(from)) {
+            const RecompOverlaySkinGlyph &g = skin.glyph[from];
+            glyph_rect[code] = io.Fonts->AddCustomRectFontGlyph(skin_font, (ImWchar)code, g.width, g.height,
+                (float)(g.advance != 0u ? g.advance : g.width));
+        }
+    }
+    bool pieces = skin.panel_border > 0.0f;
+    for (unsigned i = 0u; i < RECOMP_OVERLAY_SKIN_PIECES && pieces; ++i) {
+        pieces = skin.panel_fill[i].rgba != nullptr && skin.panel_shadow[i].rgba != nullptr;
+    }
+    if (pieces) {
+        for (unsigned i = 0u; i < RECOMP_OVERLAY_SKIN_PIECES; ++i) {
+            panel_fill[i].rect = io.Fonts->AddCustomRectRegular((int)skin.panel_fill[i].width, (int)skin.panel_fill[i].height);
+            panel_shadow[i].rect =
+                io.Fonts->AddCustomRectRegular((int)skin.panel_shadow[i].width, (int)skin.panel_shadow[i].height);
+        }
+    }
+
+    io.Fonts->Build();
+    unsigned char *pixels = nullptr;
+    int atlas_width = 0, atlas_height = 0;
+    io.Fonts->GetTexDataAsRGBA32(&pixels, &atlas_width, &atlas_height);
+    if (pixels == nullptr) return;
+    for (unsigned code = 0x21u; code < 256u; ++code) {
+        if (glyph_rect[code] < 0) continue;
+        const ImFontAtlasCustomRect *rect = io.Fonts->GetCustomRectByIndex(glyph_rect[code]);
+        const RecompOverlaySkinGlyph &g = skin.glyph[glyph_from[code]];
+        copy_into_atlas(pixels, atlas_width, rect->X, rect->Y, skin.atlas, g.x, g.y, g.width, g.height);
+    }
+    if (pieces) {
+        auto place = [&](SkinPiece &piece, const RecompOverlaySkinImage &image) {
+            const ImFontAtlasCustomRect *rect = io.Fonts->GetCustomRectByIndex(piece.rect);
+            copy_into_atlas(pixels, atlas_width, rect->X, rect->Y, image, 0, 0, (int)image.width, (int)image.height);
+            io.Fonts->CalcCustomRectUV(rect, &piece.uv0, &piece.uv1);
+            piece.width = (float)image.width;
+            piece.height = (float)image.height;
+        };
+        for (unsigned i = 0u; i < RECOMP_OVERLAY_SKIN_PIECES; ++i) {
+            place(panel_fill[i], skin.panel_fill[i]);
+            place(panel_shadow[i], skin.panel_shadow[i]);
+        }
+        panel_border = skin.panel_border;
+        skin_panels = true;
+    }
+}
+
 ImU32 color(uint32_t argb)
 {
     return IM_COL32((argb >> 16) & 0xffu, (argb >> 8) & 0xffu, argb & 0xffu, argb >> 24);
+}
+
+/* A piece of the atlas stretched over a box, tinted top to bottom. */
+void image_quad(ImDrawList *list, ImVec2 a, ImVec2 b, ImVec2 uv0, ImVec2 uv1, ImU32 top, ImU32 bottom)
+{
+    if (b.x <= a.x || b.y <= a.y) return;
+    list->PrimReserve(6, 4);
+    const ImDrawIdx base = (ImDrawIdx)list->_VtxCurrentIdx;
+    list->PrimWriteIdx(base);
+    list->PrimWriteIdx((ImDrawIdx)(base + 1));
+    list->PrimWriteIdx((ImDrawIdx)(base + 2));
+    list->PrimWriteIdx(base);
+    list->PrimWriteIdx((ImDrawIdx)(base + 2));
+    list->PrimWriteIdx((ImDrawIdx)(base + 3));
+    list->PrimWriteVtx(a, uv0, top);
+    list->PrimWriteVtx(ImVec2(b.x, a.y), ImVec2(uv1.x, uv0.y), top);
+    list->PrimWriteVtx(b, uv1, bottom);
+    list->PrimWriteVtx(ImVec2(a.x, b.y), ImVec2(uv0.x, uv1.y), bottom);
+}
+
+ImU32 blend(uint32_t from, uint32_t to, float t)
+{
+    auto mix = [&](unsigned shift) {
+        const float x = (float)((from >> shift) & 0xffu), y = (float)((to >> shift) & 0xffu);
+        return (uint32_t)(x + (y - x) * t + 0.5f) << shift;
+    };
+    return color(mix(24) | mix(16) | mix(8) | mix(0));
+}
+
+/* The game's rounded panel: its shadow, then the white fill tinted. */
+void draw_skin_panel(ImDrawList *list, ImVec2 a, ImVec2 b, float sy, uint32_t top, uint32_t bottom)
+{
+    const float border = panel_border * sy;
+    const float xs[4] = {a.x, a.x + border, b.x - border, b.x};
+    const float ys[4] = {a.y, a.y + border, b.y - border, b.y};
+    const float height = b.y - a.y > 0.0f ? b.y - a.y : 1.0f;
+    const uint32_t shade = (uint32_t)(((top >> 24) * 0x60u) / 0xffu) << 24;
+    list->PushTextureID(ImGui::GetIO().Fonts->TexID);
+    for (int pass = 0; pass < 2; ++pass) {
+        const SkinPiece *pieces = pass == 0 ? panel_shadow : panel_fill;
+        for (int row = 0; row < 3; ++row) {
+            for (int column = 0; column < 3; ++column) {
+                const SkinPiece &piece = pieces[row * 3 + column];
+                const ImVec2 p0(xs[column], ys[row]), p1(xs[column + 1], ys[row + 1]);
+                const ImU32 c0 = pass == 0 ? color(shade) : blend(top, bottom, (p0.y - a.y) / height);
+                const ImU32 c1 = pass == 0 ? color(shade) : blend(top, bottom, (p1.y - a.y) / height);
+                image_quad(list, p0, p1, piece.uv0, piece.uv1, c0, c1);
+            }
+        }
+    }
+    list->PopTextureID();
+}
+
+/* The stand-in panel: a soft shadow, a rounded gradient and a light rim. */
+void draw_drawn_panel(ImDrawList *list, ImVec2 a, ImVec2 b, float sy, float radius, uint32_t top, uint32_t bottom)
+{
+    const uint32_t shade = (uint32_t)(((top >> 24) * 0x55u) / 0xffu) << 24 | 0x001020u;
+    list->AddRectFilled(ImVec2(a.x + 3.0f * sy, a.y + 5.0f * sy), ImVec2(b.x + 3.0f * sy, b.y + 5.0f * sy), color(shade), radius);
+    if (b.y - a.y <= 2.0f * radius) {
+        list->AddRectFilled(a, b, color(top), radius);
+    } else {
+        list->AddRectFilled(a, ImVec2(b.x, a.y + radius), color(top), radius, ImDrawFlags_RoundCornersTop);
+        list->AddRectFilledMultiColor(ImVec2(a.x, a.y + radius), ImVec2(b.x, b.y - radius), color(top), color(top),
+            color(bottom), color(bottom));
+        list->AddRectFilled(ImVec2(a.x, b.y - radius), b, color(bottom), radius, ImDrawFlags_RoundCornersBottom);
+    }
+    const uint32_t rim = (top & 0xff000000u) | 0x9fdff5u;
+    list->AddRect(ImVec2(a.x + 2.0f * sy, a.y + 2.0f * sy), ImVec2(b.x - 2.0f * sy, b.y - 2.0f * sy), color(rim),
+        radius - 2.0f * sy, 0, 1.5f * sy);
 }
 
 RecompCanvas canvas;
@@ -110,7 +278,7 @@ void draw_canvas(ImDrawList *list, float width, float left, float top, float sy)
             list->AddRect(a, b, color(it.argb), it.size * sy, 0, it.sweep * sy);
             break;
         case RECOMP_CANVAS_TEXT: {
-            ImFont *font = canvas_font[it.font != 0u ? 1 : 0];
+            ImFont *font = skin_font != nullptr ? skin_font : canvas_font[it.font != 0u ? 1 : 0];
             if (font == nullptr) font = ImGui::GetFont();
             const float size = it.size * sy;
             const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
@@ -156,6 +324,10 @@ void draw_canvas(ImDrawList *list, float width, float left, float top, float sy)
             }
             break;
         }
+        case RECOMP_CANVAS_PANEL:
+            if (skin_panels) draw_skin_panel(list, a, b, sy, it.argb, it.argb2);
+            else draw_drawn_panel(list, a, b, sy, it.size * sy, it.argb, it.argb2);
+            break;
         case RECOMP_CANVAS_CLIP:
             if (it.w > 0.0f) {
                 list->PushClipRect(a, b, true);
@@ -205,6 +377,7 @@ void recomp_overlay_imgui_style(float target_height)
     font.SizePixels = kFontPixels * panel_scale;
     io.Fonts->AddFontDefault(&font);
     load_canvas_fonts(target_height);
+    if (const RecompOverlaySkin *skin = recomp_overlay_skin()) add_skin(*skin);
     ImGui::StyleColorsDark();
     ImGuiStyle &style = ImGui::GetStyle();
     style.WindowRounding = 6.0f;

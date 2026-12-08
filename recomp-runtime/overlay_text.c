@@ -161,3 +161,22 @@ bool recomp_overlay_canvas_pending(void)
     unlock();
     return pending;
 }
+
+static RecompOverlaySkinLoader skin_loader;
+static const RecompOverlaySkin *skin;
+static bool skin_tried;
+
+void recomp_overlay_set_skin_loader(RecompOverlaySkinLoader loader)
+{
+    skin_loader = loader;
+}
+
+/* Called from the presenter's thread only, when it builds its fonts. */
+const RecompOverlaySkin *recomp_overlay_skin(void)
+{
+    if (!skin_tried && skin_loader != NULL) {
+        skin_tried = true;
+        skin = skin_loader();
+    }
+    return skin;
+}
