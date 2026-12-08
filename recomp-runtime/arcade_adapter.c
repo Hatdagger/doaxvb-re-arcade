@@ -909,6 +909,7 @@ static void show_text(uint8_t scene)
 enum {
     ATTRACT_TITLE_FRAMES = 8 * FPS,
     ATTRACT_SCORES_FRAMES = 8 * FPS,
+    ATTRACT_LESSON_FRAMES = 14 * FPS,
     ATTRACT_UNLOCKS_FRAMES = 12 * FPS,
     ATTRACT_SKIP_FRAMES = 15 * FPS,
     ROUND_INTRO_FRAMES = 3 * FPS,
@@ -922,10 +923,12 @@ static bool attract_skip;
 static uint32_t movie_skip_frames;
 enum { MOVIE_SKIP_FRAMES = 5 * FPS };
 static uint8_t unlock_girl;
+/* How to Play: one lesson per pass, in turn. */
+static uint8_t lesson;
 static RecompCanvas canvas;
 
-/* Over the island fly-around: the title, high scores and one girl's unlock
-   grid in turn. */
+/* Over the island fly-around: the title, high scores, one How to Play
+   lesson and one girl's unlock grid in turn. */
 static ArcadeUiScreen attract_page(void)
 {
     /* START on a score or unlock page: back to the plain island for 15 s,
@@ -938,12 +941,19 @@ static ArcadeUiScreen attract_page(void)
         if (--skip_frames == 0u) attract_frame = ATTRACT_TITLE_FRAMES; /* on to the scores */
         return ARCADE_UI_TITLE;
     }
-    const uint32_t cycle = ATTRACT_TITLE_FRAMES + ATTRACT_SCORES_FRAMES + ATTRACT_UNLOCKS_FRAMES;
+    const uint32_t cycle = ATTRACT_TITLE_FRAMES + ATTRACT_SCORES_FRAMES + ATTRACT_LESSON_FRAMES +
+        ATTRACT_UNLOCKS_FRAMES;
     const uint32_t at = attract_frame++ % cycle;
 
-    if (at == 0u && attract_frame > 1u) unlock_girl = (uint8_t)((unlock_girl + 1u) % ARCADE_GIRLS);
+    if (at == 0u && attract_frame > 1u) {
+        unlock_girl = (uint8_t)((unlock_girl + 1u) % ARCADE_GIRLS);
+        lesson = (uint8_t)((lesson + 1u) % ARCADE_UI_LESSONS);
+    }
     if (at < ATTRACT_TITLE_FRAMES) return ARCADE_UI_TITLE;
     if (at < ATTRACT_TITLE_FRAMES + ATTRACT_SCORES_FRAMES) return ARCADE_UI_HIGH_SCORES;
+    if (at < ATTRACT_TITLE_FRAMES + ATTRACT_SCORES_FRAMES + ATTRACT_LESSON_FRAMES) {
+        return (ArcadeUiScreen)(ARCADE_UI_LESSON_SERVE + lesson);
+    }
     return ARCADE_UI_UNLOCKS;
 }
 

@@ -225,6 +225,30 @@ int main(void)
     check(canvas.item[0].argb == 0xFF000000u && (canvas.item[0].flags & RECOMP_CANVAS_FULL_WIDTH) != 0u,
         "a transition holds opaque black over the whole window");
 
+    /* How to Play: four lessons, each titled, its text inside the panel
+       and clear of the coin prompt once it has settled. */
+    static const char *const topics[ARCADE_UI_LESSONS] = {"SERVING", "RECEIVE & TOSS", "SPIKE & BLOCK",
+        "RULES & SCORING"};
+    for (unsigned n = 0u; n < ARCADE_UI_LESSONS; ++n) {
+        view.screen = (ArcadeUiScreen)(ARCADE_UI_LESSON_SERVE + n);
+        check(arcade_ui_lesson_of(view.screen) == n, "a lesson screen knows its lesson");
+        for (uint32_t frame = 200u; frame < 1800u; frame += 37u) {
+            view.frame = frame;
+            arcade_ui_draw(&view, &canvas);
+            check(shows("HOW TO PLAY") && shows(topics[n]), "a lesson is titled");
+            for (uint32_t i = 0u; i < canvas.count; ++i) {
+                const RecompCanvasItem *it = &canvas.item[i];
+                if (it->kind != RECOMP_CANVAS_TEXT || it->y < 40.0f) continue;
+                check(it->y < 420.0f || it->y >= 430.0f, "lesson text stays in the panel");
+            }
+        }
+    }
+    check(arcade_ui_lesson_of(ARCADE_UI_TITLE) == ARCADE_UI_LESSONS, "the title is no lesson");
+    view.screen = ARCADE_UI_LESSON_SERVE;
+    view.frame = 72u;
+    arcade_ui_draw(&view, &canvas);
+    check(shows("JUMP SERVE") && shows("UNDERHAND") && shows("OVERHAND"), "the three serves");
+
     /* What the game side publishes is what the presenter takes. */
     static RecompCanvas taken;
     recomp_overlay_canvas_publish(&canvas);
