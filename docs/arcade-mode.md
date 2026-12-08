@@ -86,8 +86,8 @@ limiting them to unlocked ones waits for a release.
 - **Ending.** Clearing the last round plays the game's ending movie, then name
   entry.
 - **Swimsuits.** Each cleared round gives the girl and her partner a
-  swimsuit: one every girl can wear that neither owns yet, else one that one
-  of them lacks. A girl who owns every shared suit gets one of her own three
+  swimsuit by value (see Awards by value): one every girl can wear that
+  neither owns yet, else one that one of them lacks. A girl who owns every shared suit gets one of her own three
   gift-only suits instead. Clearing every round of the run gives that run's shared suits
   to every girl. Awards live in the arcade file, never in a vacation save.
 - **Second player.** A second player can join a run: take over the partner,
@@ -376,6 +376,41 @@ playing the ending movie. Static look at the USA disc, 8 Dec 2026.
 - **Movie audio without its video** is a fallback: the `.sfd` is CRI Sofdec
   (MPEG-1 video plus an ADX audio stream), so hiding the video means drawing
   over the movie's frames. Playing member 6 through the BGM player avoids it.
+
+## Swimsuit prices
+
+Static read of the USA XBE's item records (table `0x3003E8`, a pointer per
+item id to 28 bytes), 8 Dec 2026. For swimsuits (`[0]` = 2, `[1]` = 0):
+
+| Offset | Type | Meaning |
+| --- | --- | --- |
+| `+4` | u32 | 1 for a shop suit, 8 for a gift-only suit |
+| `+8` | u32 | Price in Zack dollars (bunny suits 34 and 36: 500,000) |
+| `+12` | u8 | `0xFF` |
+| `+14` | u8 | 5 for a shop suit, 1 for a gift-only suit |
+| `+16` | u8 | Wear mask, a bit per girl in inventory order |
+| `+17` | u8 | `0xFF` for a shop suit, 0 for a gift-only suit |
+| `+18` | 8 × u8 | One value per girl, 0 to 4 (meaning not yet known) |
+
+There are 328 swimsuits. The 24 gift-only suits (three per girl, a
+one-girl mask) all have price 1. The 304 shared suits (mask `0xFF`) cost
+5,000 to 1,000,000: 117 under 50,000, 46 from 50,000, 43 from 100,000, 66
+from 200,000 and 32 at 500,000 or more (16 at 500,000, 7 at 550,000, 8 at
+600,000, and one, id 283, at 1,000,000). Suits usually come in sets of 3 to
+5 consecutive ids at one price. Which days the Sports Shop stocks each suit
+is not read here.
+
+### Awards by value
+
+Each award goes cheapest first (random among equal prices), new to both
+girls first, then one either lacks:
+
+- **Floor by trip:** Weekend Trip 0, Normal Vacation 50,000, Extended Stay
+  200,000. Suits from the floor up come first, then cheaper ones.
+- **Top tier** (500,000 and up): only as the first award of an Extended
+  Stay's last round, one per trip. If the operator offers no Extended Stay,
+  the top tier opens on any trip once every cheaper shared suit is owned.
+- **Gift-only suits** come after every shared suit the girl can get.
 
 ## Open work
 

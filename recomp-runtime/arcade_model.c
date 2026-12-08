@@ -211,41 +211,110 @@ static bool exclusive_lacking(const ArcadeWardrobe *w, const ArcadeSuitCatalog *
     return c->wear[suit] != 0 && c->wear[suit] != ALL_GIRLS && can_wear(c, suit, a) && !owns(w, suit, a);
 }
 
-static bool owns_every_shared(const ArcadeWardrobe *w, const ArcadeSuitCatalog *c, uint8_t girl)
+static bool is_top(const ArcadeSuitCatalog *c, uint16_t suit)
+{
+    return c->price[suit] >= ARCADE_TOP_PRICE;
+}
+
+/* Every shared suit she could be given now: the top tier counts only when
+   it is open to her (`with_top`). */
+static bool owns_every_shared(const ArcadeWardrobe *w, const ArcadeSuitCatalog *c, uint8_t girl, bool with_top)
 {
     for (uint16_t suit = 1; suit < ARCADE_SUIT_END; ++suit) {
-        if (c->wear[suit] == ALL_GIRLS && !owns(w, suit, girl)) {
+        if (c->wear[suit] == ALL_GIRLS && (with_top || !is_top(c, suit)) && !owns(w, suit, girl)) {
             return false;
         }
     }
     return true;
 }
 
+/* The cheapest suit passing `want` within [low, high] (random among equal
+   prices), or ARCADE_NO_SUIT. */
+static uint16_t pick_cheapest(const ArcadeWardrobe *w, const ArcadeSuitCatalog *c, uint8_t a, uint8_t b,
+                              uint32_t random, SuitTest want, uint32_t low, uint32_t high)
+{
+    uint32_t best = UINT32_MAX;
+    unsigned count = 0;
+
+    for (uint16_t suit = 1; suit < ARCADE_SUIT_END; ++suit) {
+        const uint32_t price = c->price[suit];
+
+        if (price < low || price > high || !want(w, c, suit, a, b)) continue;
+        if (price < best) {
+            best = price;
+            count = 0;
+        }
+        count += price == best;
+    }
+    if (count == 0) return ARCADE_NO_SUIT;
+    random %= count;
+    for (uint16_t suit = 1; suit < ARCADE_SUIT_END; ++suit) {
+        if (c->price[suit] == best && want(w, c, suit, a, b) && random-- == 0) return suit;
+    }
+    return ARCADE_NO_SUIT;
+}
+
+ArcadeAwardRules arcade_award_rules(uint8_t rounds, uint8_t round, uint8_t runs_offered, bool first)
+{
+    ArcadeAwardRules rules;
+    const bool extended_offered = runs_offered != 0u ? (runs_offered & ARCADE_RUN_EXTENDED) != 0u
+                                                     : rounds == ARCADE_ROUNDS;
+
+    rules.floor = rounds == ARCADE_ROUNDS ? 200000u : rounds == ARCADE_ROUNDS_SHORT ? 0u : 50000u;
+    rules.top_now = first && rounds == ARCADE_ROUNDS && round + 1u == rounds;
+    rules.top_after_rest = !extended_offered;
+    return rules;
+}
+
 bool arcade_award_round(ArcadeWardrobe *wardrobe, const ArcadeSuitCatalog *catalog, uint8_t girl,
                         uint8_t partner, uint32_t random, ArcadeAward *award)
 {
+    const ArcadeAwardRules rules = {0u, false, true};
+
+    return arcade_award_round_by_value(wardrobe, catalog, girl, partner, random, &rules, award);
+}
+
+bool arcade_award_round_by_value(ArcadeWardrobe *wardrobe, const ArcadeSuitCatalog *catalog, uint8_t girl,
+                                 uint8_t partner, uint32_t random, const ArcadeAwardRules *rules,
+                                 ArcadeAward *award)
+{
     const uint8_t girls[2] = {girl, partner};
+    const uint32_t below_top = ARCADE_TOP_PRICE - 1u;
     bool had_shared[2] = {false, false};
+    uint16_t suit = ARCADE_NO_SUIT;
 
     memset(award, 0, sizeof *award);
-    award->shared = pick(wardrobe, catalog, girl, partner, random, shared_neither_owns);
-    if (award->shared == ARCADE_NO_SUIT) {
-        award->shared = pick(wardrobe, catalog, girl, partner, random, shared_one_lacks);
+    if (rules->top_now) {
+        suit = pick_cheapest(wardrobe, catalog, girl, partner, random, shared_neither_owns, ARCADE_TOP_PRICE, UINT32_MAX);
+        if (suit == ARCADE_NO_SUIT) {
+            suit = pick_cheapest(wardrobe, catalog, girl, partner, random, shared_one_lacks, ARCADE_TOP_PRICE, UINT32_MAX);
+        }
     }
+    /* Below the top tier: from the floor up, then under it; new to both
+       first, then one either lacks. */
+    if (suit == ARCADE_NO_SUIT) suit = pick_cheapest(wardrobe, catalog, girl, partner, random, shared_neither_owns, rules->floor, below_top);
+    if (suit == ARCADE_NO_SUIT) suit = pick_cheapest(wardrobe, catalog, girl, partner, random, shared_neither_owns, 0u, below_top);
+    if (suit == ARCADE_NO_SUIT) suit = pick_cheapest(wardrobe, catalog, girl, partner, random, shared_one_lacks, rules->floor, below_top);
+    if (suit == ARCADE_NO_SUIT) suit = pick_cheapest(wardrobe, catalog, girl, partner, random, shared_one_lacks, 0u, below_top);
+    if (suit == ARCADE_NO_SUIT && rules->top_after_rest) {
+        suit = pick_cheapest(wardrobe, catalog, girl, partner, random, shared_neither_owns, ARCADE_TOP_PRICE, UINT32_MAX);
+        if (suit == ARCADE_NO_SUIT) {
+            suit = pick_cheapest(wardrobe, catalog, girl, partner, random, shared_one_lacks, ARCADE_TOP_PRICE, UINT32_MAX);
+        }
+    }
+    award->shared = suit;
     if (award->shared != ARCADE_NO_SUIT) {
         had_shared[0] = owns(wardrobe, award->shared, girl);
         had_shared[1] = owns(wardrobe, award->shared, partner);
-    }
-    if (award->shared != ARCADE_NO_SUIT) {
         wardrobe->owned[award->shared] |= (uint8_t)((1u << girl) | (1u << partner));
     }
-    /* A girl who now owns every shared suit, and got nothing new from the
-       shared one, gets one only she can wear instead. */
+    /* A girl who now owns every shared suit she can get, and got nothing
+       new from the shared one, gets one only she can wear instead. */
     for (unsigned i = 0; i < 2; ++i) {
         if (i == 1 && partner == girl) {
             break;
         }
-        if (!owns_every_shared(wardrobe, catalog, girls[i]) ||
+        if (!owns_every_shared(wardrobe, catalog, girls[i], rules->top_after_rest) ||
             (award->shared != ARCADE_NO_SUIT && !had_shared[i])) {
             continue;
         }
@@ -483,7 +552,10 @@ void arcade_run_match_over(ArcadeRun *run, const ArcadeConfig *config, const Arc
     for (unsigned n = 0; n < (config->suits_per_round ? config->suits_per_round : 1u); ++n) {
         ArcadeAward award;
 
-        if (!arcade_award_round(wardrobe, catalog, run->girl, run->partner, random + n * 7919u, &award)) {
+        const ArcadeAwardRules rules = arcade_award_rules(run_length(run->rounds), run->round, config->runs_offered, n == 0u);
+
+        if (!arcade_award_round_by_value(wardrobe, catalog, run->girl, run->partner, random + n * 7919u, &rules,
+                                         &award)) {
             break;
         }
         if (award.shared != ARCADE_NO_SUIT && run->awarded_count < ARCADE_ROUNDS * 2) {

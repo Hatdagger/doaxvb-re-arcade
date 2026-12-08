@@ -21,6 +21,64 @@ static void make_catalog(ArcadeSuitCatalog *catalog)
     }
 }
 
+/* Prices like the game's bands: suit n costs n*2000, so 1..249 are under
+   500,000 and 250..304 are the top tier. */
+static void price_catalog(ArcadeSuitCatalog *catalog)
+{
+    make_catalog(catalog);
+    for (unsigned suit = SHARED_FIRST; suit <= SHARED_LAST; ++suit) catalog->price[suit] = suit * 2000u;
+    for (unsigned i = 0; i < ARCADE_GIRLS * 3; ++i) catalog->price[EXCLUSIVE_FIRST + i] = 1u;
+}
+
+static int test_award_values(void)
+{
+    ArcadeSuitCatalog catalog;
+    ArcadeWardrobe wardrobe;
+    ArcadeAward award;
+    ArcadeAwardRules rules;
+
+    price_catalog(&catalog);
+    memset(&wardrobe, 0, sizeof wardrobe);
+
+    /* Weekend Trip: cheapest first. */
+    rules = arcade_award_rules(ARCADE_ROUNDS_SHORT, 0, ARCADE_RUN_ALL, true);
+    CHECK(rules.floor == 0 && !rules.top_now && !rules.top_after_rest);
+    CHECK(arcade_award_round_by_value(&wardrobe, &catalog, 0, 1, 77, &rules, &award) && award.shared == 1);
+    CHECK(arcade_award_round_by_value(&wardrobe, &catalog, 0, 1, 77, &rules, &award) && award.shared == 2);
+
+    /* Normal Vacation: from 50,000 up (suit 25). Extended: from 200,000 (100). */
+    rules = arcade_award_rules(ARCADE_ROUNDS_REGULAR, 0, ARCADE_RUN_ALL, true);
+    CHECK(arcade_award_round_by_value(&wardrobe, &catalog, 0, 1, 5, &rules, &award) && award.shared == 25);
+    rules = arcade_award_rules(ARCADE_ROUNDS, 3, ARCADE_RUN_ALL, true);
+    CHECK(!rules.top_now);
+    CHECK(arcade_award_round_by_value(&wardrobe, &catalog, 0, 1, 5, &rules, &award) && award.shared == 100);
+
+    /* Top tier only on Extended's last round, one per trip. */
+    rules = arcade_award_rules(ARCADE_ROUNDS, ARCADE_ROUNDS - 1, ARCADE_RUN_ALL, true);
+    CHECK(rules.top_now);
+    CHECK(arcade_award_round_by_value(&wardrobe, &catalog, 0, 1, 5, &rules, &award) && award.shared == 250);
+    rules = arcade_award_rules(ARCADE_ROUNDS, ARCADE_ROUNDS - 1, ARCADE_RUN_ALL, false);
+    CHECK(!rules.top_now);
+    CHECK(arcade_award_round_by_value(&wardrobe, &catalog, 0, 1, 5, &rules, &award) && award.shared < 250);
+    rules = arcade_award_rules(ARCADE_ROUNDS_REGULAR, ARCADE_ROUNDS_REGULAR - 1, ARCADE_RUN_ALL, true);
+    CHECK(!rules.top_now);
+
+    /* Everything below the top owned: with Extended offered, no top tier
+       outside its last round, so exclusives come next. */
+    for (unsigned suit = SHARED_FIRST; suit < 250; ++suit) wardrobe.owned[suit] = 0xFF;
+    rules = arcade_award_rules(ARCADE_ROUNDS_SHORT, 0, ARCADE_RUN_ALL, true);
+    CHECK(arcade_award_round_by_value(&wardrobe, &catalog, 0, 1, 5, &rules, &award));
+    CHECK(award.shared == ARCADE_NO_SUIT && award.exclusive[0] != ARCADE_NO_SUIT);
+
+    /* Without Extended offered, the top tier opens once the rest are owned,
+       cheapest first, before exclusives. */
+    rules = arcade_award_rules(ARCADE_ROUNDS_SHORT, 0, ARCADE_RUN_SHORT | ARCADE_RUN_REGULAR, true);
+    CHECK(rules.top_after_rest);
+    CHECK(arcade_award_round_by_value(&wardrobe, &catalog, 2, 3, 5, &rules, &award) && award.shared == 250);
+    CHECK(award.exclusive[0] == ARCADE_NO_SUIT && award.exclusive[1] == ARCADE_NO_SUIT);
+    return 0;
+}
+
 static int test_coins(void)
 {
     ArcadeConfig config;
@@ -458,7 +516,7 @@ static int test_schedule(void)
 
 int main(void)
 {
-    if (test_schedule() || test_coins() || test_ladder() || test_lengths() || test_awards() || test_high_scores() || test_name_entry() ||
+    if (test_schedule() || test_coins() || test_ladder() || test_lengths() || test_award_values() || test_awards() || test_high_scores() || test_name_entry() ||
         test_run() || test_versus() || test_file()) {
         return 1;
     }
