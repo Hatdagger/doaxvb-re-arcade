@@ -66,7 +66,7 @@ enum {
 
 /* The game scene behind each screen, for the page to sketch. */
 enum {
-    SCENE_NONE = 0, SCENE_ISLAND, SCENE_AIRPLANE, SCENE_COURT, SCENE_POOL, SCENE_CASINO, SCENE_BEACH, SCENE_MOVIE,
+    SCENE_NONE = 0, SCENE_ISLAND, SCENE_AIRPLANE, SCENE_COURT, SCENE_POOL, SCENE_CASINO, SCENE_BEACH, SCENE_MOVIE, SCENE_SHORE,
 };
 
 enum { FPS = 60, CONTINUE_SECONDS = 10, PICK_SECONDS = 20, NAME_SECONDS = 30, BET_SECONDS = 15 };
@@ -83,7 +83,9 @@ static uint32_t timer; /* frames left on the current screen's clock */
 static uint8_t attract_page;
 static bool movie; /* the title page is over the attract movie */
 static uint8_t lesson; /* the How to Play lesson the next pass shows */
-static bool lesson_pass; /* this pass showed a lesson, not an unlock grid */
+static bool lesson_pass;
+/* Swimsuits a jump straight to the credits pretends the run won. */
+static uint8_t preview_suits; /* this pass showed a lesson, not an unlock grid */
 static bool forced_result, forced_win;
 
 static uint32_t next_random(void)
@@ -164,6 +166,8 @@ static void sync_view(void)
     view.coins_per_credit = config.coins_per_credit;
     view.free_play = config.free_play;
     view.score = run.score;
+    view.suits_won = preview_suits != 0u ? preview_suits : run.awarded_count;
+    view.continues = run.continues;
     view.round = run.round;
     view.girl = run.girl;
     view.partner = run.partner;
@@ -384,6 +388,7 @@ static void step(void)
     case ARCADE_UI_LESSON_RULES:
         if (press(PAD_START) && arcade_run_start(&run, &coins, &config)) {
             ++progress.total_runs;
+            preview_suits = 0u;
             view.girl = view.partner = ARCADE_NO_GIRL;
             view.cursor = 1u;
             go(ARCADE_UI_PICK_GIRL, PICK_SECONDS);
@@ -580,6 +585,7 @@ EXPORT void preview_jump(uint32_t screen)
         run.state = ARCADE_ENDING;
         if (run.girl >= ARCADE_GIRLS) run.girl = 1u;
         if (run.partner >= ARCADE_GIRLS) run.partner = 5u;
+        preview_suits = run_length();
         go(ARCADE_UI_CREDITS, 0u);
         view.seconds_total = 0u;
         break;
@@ -612,7 +618,7 @@ EXPORT uint32_t preview_scene(void)
     case ARCADE_UI_ROUND_INTRO: case ARCADE_UI_MATCH: case ARCADE_UI_ROUND_CLEAR: case ARCADE_UI_CONTINUE: return SCENE_COURT;
     case ARCADE_UI_BONUS_HOPPING: return SCENE_POOL;
     case ARCADE_UI_BONUS_BET: case ARCADE_UI_BONUS_PAYOUT: return SCENE_CASINO;
-    case ARCADE_UI_NAME_ENTRY: case ARCADE_UI_GAME_OVER: case ARCADE_UI_CREDITS: return SCENE_BEACH;
+    case ARCADE_UI_NAME_ENTRY: case ARCADE_UI_GAME_OVER: case ARCADE_UI_CREDITS: return SCENE_SHORE;
     default: return SCENE_NONE;
     }
 }

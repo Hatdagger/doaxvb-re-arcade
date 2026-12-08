@@ -104,6 +104,8 @@ typedef struct ArcadeUiView {
     uint8_t points_to_win;
     uint8_t team_score[2];    /* ours, theirs */
     uint32_t score;           /* the run's score so far */
+    uint8_t suits_won;        /* swimsuits this run awarded (the finale's recap) */
+    uint8_t continues;        /* continues this run used */
     uint32_t prize;           /* the prize just won (ROUND_CLEAR) */
     uint16_t new_suit;        /* awarded suit, ARCADE_NO_SUIT for none */
 

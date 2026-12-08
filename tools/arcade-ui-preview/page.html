@@ -95,7 +95,7 @@ h2{font:800 22px/1.2 "M PLUS Rounded 1c",sans-serif;margin:0 0 10px}
 {
 const WASM = "@@WASM_BASE64@@";
 const SCREENS = [[99,"Attract movie"],[1,"Title"],[2,"High scores"],[3,"Unlock grid"],[17,"Lesson: serve"],[18,"Lesson: pass"],[19,"Lesson: spike"],[20,"Lesson: rules"],[4,"Pick girl"],[5,"Pick partner"],[21,"Pick trip"],[6,"Round intro"],[7,"Match tag"],[8,"Round clear"],[9,"Continue"],[10,"Hopping bonus"],[11,"Casino bet"],[22,"Credits"],[13,"Name entry"],[16,"Transition"],[15,"Operator"]];
-const SCENES = ["no game scene (operator menu)","the island fly-around","the airplane window (vacation girl select)","the volleyball court","the pool (Hopping Game)","the casino","the beach after the ending","the attract movie (only the coin prompt over it)"];
+const SCENES = ["no game scene (operator menu)","the island fly-around","the airplane window (vacation girl select)","the volleyball court","the pool (Hopping Game)","the casino","the beach after the ending","the attract movie (only the coin prompt over it)","the finale: a still shot facing the shore, waves rolling in, a volleyball on the sand"];
 const cv = document.getElementById("screen"), g = cv.getContext("2d");
 const W = cv.width, H = cv.height, S = H / 480, OX = (W - 640 * S) / 2;
 const status = document.getElementById("status"), sceneEl = document.getElementById("scene");
@@ -276,6 +276,27 @@ function scene(id, t) {
     g.fillStyle = "rgba(40,20,40,.8)"; g.beginPath(); g.ellipse(W / 2 + sway, H * .47, 22, 26, 0, 0, 7); g.fill();
     g.beginPath(); g.moveTo(W / 2 - 34 + sway, H * .53); g.quadraticCurveTo(W / 2 + sway, H * .5, W / 2 + 34 + sway, H * .53); g.lineTo(W / 2 + 26, H * .78); g.lineTo(W / 2 - 26, H * .78); g.fill();
     palm(W * .12, H * .8, 1.6);
+  } else if (id === 8) {
+    /* A still camera on the sand facing the sea: only the water moves. */
+    g.fillStyle = lin(0, H * .42, ["#5fb2ea", "#d6f0fb"]); g.fillRect(0, 0, W, H);
+    g.fillStyle = "rgba(255,255,255,.7)";
+    for (let i = 0; i < 4; i++) { g.beginPath(); g.ellipse(W * (.15 + i * .24), H * (.12 + (i % 2) * .08), 60, 12, 0, 0, 7); g.fill(); }
+    g.fillStyle = lin(H * .42, H * .62, ["#1f7fb8", "#4fb9de"]); g.fillRect(0, H * .42, W, H * .2);
+    /* Waves roll in and wash up the wet sand, one after another. */
+    g.fillStyle = lin(H * .6, H, ["#d9b77f", "#f1d9a6"]); g.fillRect(0, H * .6, W, H * .4);
+    for (let i = 0; i < 3; i++) {
+      const p = ((t * .12 + i / 3) % 1), y = H * (.5 + p * .2), a = Math.sin(p * Math.PI);
+      g.fillStyle = `rgba(255,255,255,${.75 * a})`;
+      g.beginPath(); g.moveTo(0, y); for (let x = 0; x <= W; x += 40) g.lineTo(x, y + Math.sin(x * .02 + i) * 4); g.lineTo(W, y + 8); g.lineTo(0, y + 8); g.fill();
+      g.fillStyle = `rgba(90,170,210,${.25 * a})`; g.fillRect(0, y + 8, W, H * .04 * p);
+    }
+    /* Props on the dry sand: a volleyball and a towel. */
+    g.fillStyle = "rgba(0,0,0,.15)"; g.beginPath(); g.ellipse(W * .72, H * .9, 34, 8, 0, 0, 7); g.fill();
+    g.fillStyle = "#fff"; g.beginPath(); g.arc(W * .72, H * .84, 30, 0, 7); g.fill();
+    g.strokeStyle = "#f2b632"; g.lineWidth = 6; g.beginPath(); g.arc(W * .72 - 18, H * .84, 34, -0.9, 0.9); g.stroke();
+    g.strokeStyle = "#2a7fd0"; g.beginPath(); g.arc(W * .72 + 20, H * .84 + 8, 30, 3.6, 5.2); g.stroke();
+    g.fillStyle = "#ff7aa0"; g.save(); g.translate(W * .2, H * .88); g.rotate(-.08); g.fillRect(-90, -16, 180, 34);
+    g.fillStyle = "rgba(255,255,255,.8)"; for (let k = -80; k < 90; k += 30) g.fillRect(k, -16, 10, 34); g.restore();
   }
 }
 

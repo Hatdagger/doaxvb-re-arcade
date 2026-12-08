@@ -283,7 +283,8 @@ int main(void)
     check(arcade_ui_credits_frames() > 40u * 60u && arcade_ui_credits_frames() < 120u * 60u, "the roll is about a minute");
     view.frame = arcade_ui_credits_frames() - 120u;
     arcade_ui_draw(&view, &canvas);
-    check(shows("FINAL SCORE") && shows("1,234,000") && !shows("STARRING"), "the roll ends on the final score");
+    check(shows("FINAL SCORE") && shows("1,234,000") && shows("SWIMSUITS WON") && shows("NONE!") && !shows("STARRING"),
+        "the roll ends on the run's accomplishments");
 
     /* What the game side publishes is what the presenter takes. */
     static RecompCanvas taken;
