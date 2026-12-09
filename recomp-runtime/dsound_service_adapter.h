@@ -15,5 +15,7 @@ void recomp_dsound_service_adapter_state_save(void *state);
 void recomp_dsound_service_adapter_state_restore(const void *state);
 /* Host output only: guest buffers keep their clocks while muted. */
 void recomp_dsound_service_adapter_set_muted(int muted);
+/* How many buffer Play calls the game made while output was muted. */
+uint32_t recomp_dsound_service_adapter_muted_plays(void);
 
 #endif

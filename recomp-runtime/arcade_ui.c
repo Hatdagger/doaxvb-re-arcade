@@ -747,6 +747,19 @@ static void draw_round_clear(RecompCanvas *c, const ArcadeUiView *v)
 
 static void draw_continue(RecompCanvas *c, const ArcadeUiView *v)
 {
+    if (v->over_results) {
+        /* Above the results' score panel (y 292..366) and its comment. */
+        const float in = ease(v->frame, 0u, 20u);
+        banner(c, 18.0f, 112.0f, 0xC0102A4Au, 0xD0081830u, in);
+        heading(c, 40.0f, 30.0f, 40.0f, RECOMP_CANVAS_LEFT, with_alpha(WHITE, in), "CONTINUE?");
+        countdown_ring(c, SCREEN_W - 84.0f, 74.0f, 40.0f * in + 1.0f, v->seconds_left, v->seconds_total, v->frame);
+        if (blink(v->frame, 36u)) {
+            text(c, 42.0f, 84.0f, 20.0f, RECOMP_CANVAS_LEFT, has_credit(v) ? GOLD : WHITE,
+                has_credit(v) ? "PUSH START" : "INSERT COIN");
+        }
+        credits(c, v);
+        return;
+    }
     dim(c, 0.55f * ease(v->frame, 0u, 30u));
     const float in = ease(v->frame, 0u, 20u);
     heading(c, SCREEN_W * 0.5f, 92.0f, 52.0f, RECOMP_CANVAS_CENTER, with_alpha(WHITE, in), "CONTINUE?");

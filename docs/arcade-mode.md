@@ -300,7 +300,18 @@ widgets start at `0x5C5800`, `0xD0` apart: `+0x1A` cursor, `+0x5C` count,
 vacation (`0x9D9939` = `0xFE`), the adapter calls the vacation's start
 `0xCA340` with the picked girl's index and holds the time index
 (`0x9D9937`, copy `0x9D9938`) at day 2: day 2 has no tutorial or
-arrival talks and no airplane screen, and the map opens.
+arrival talks and no airplane screen, and the map opens. The map still
+opens with the girl's own line of the day in the message window (state
+`0x5C5BA0`, 7 while a line waits; mode `0x5C6078`, 2 shown, 6 hidden). A
+jump to volleyball does not close it, and its box stayed drawn through the
+whole first match. On the way to each match, behind TRANSITION, the
+adapter sets the mode to 6 and the state to 0, as the window's own update
+(`0x8EF30`) does when the mode leaves 2. (Pressing A for it does not work:
+the map takes the press and walks into a place. The dialog flag
+`0x5C5FED` stays set and does not show the box.) While TRANSITION covers a run's loads
+the game's sound output is muted (`recomp_dsound_service_adapter_set_muted`,
+host output only), so the menu clicks of the walk to the island are not
+heard; the log counts the Play calls it hid.
 
 **Time of day.** Each frame the index is held at day 2 and the round's part
 of the day (`arcade_round_time_of_day`); off the court the drawn part
@@ -316,9 +327,14 @@ the drawn court (courts 0-2 Niki, 3-5 Private, 6-7 Jungle, 9 Bass), and
 everyone else at Poolside alone. It moves the map cursor (`0x3AF875`) to
 that beach and jumps the island to volleyball (place 11, a child of the
 map). The match then runs inside the island scene; its points to win and
-the hidden buttons are set as on Exhibition. The vacation's results wait
-for A, which the adapter presses after ROUND CLEAR's time (forced closed at
-15 s); then back to the map, the next round or a bonus.
+the hidden buttons are set as on Exhibition. The vacation's own results
+scene plays out with nothing of ours over it (the user's choice, 9 Dec
+2026); it waits for A, which the adapter presses at 10 s (forced closed at
+15 s). ROUND CLEAR then shows over the map for 4 s before the next round
+or a bonus. On a loss, CONTINUE? sits in a band at the top of the screen
+over the results, undimmed, and full screen once they close. A continue
+taken while the results are still up presses A at once, so they close
+before the walk back to the map.
 
 **Hopping bonus** (after the round `arcade_bonus_after_round` names): map,
 pool, hopping (place 16). The adapter presses START at the wait
@@ -348,7 +364,7 @@ visit as a finished vacation does, and the game returns to the title.
 **Seams** (generated game code the adapter calls or writes, to replace
 with readable source): the vacation start `0xCA340`, the island goto
 `0xF2A90` and back `0xF2B50`, the end-of-visit byte `0x4D72E3`, and the
-casino and hopping state bytes above.
+casino and hopping state bytes above, and the message window's state and mode.
 
 **Open.** The run's swimsuits and the opponents' attitude are not yet
 applied to vacation matches; the finale has no shore shot here; the casino

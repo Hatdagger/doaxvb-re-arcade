@@ -35,6 +35,7 @@ bool recomp_arcade_vacation_base(void)
 #include "d3d_draw_adapter.h"
 #include "free_camera_adapter.h"
 #include "cri_service_adapter.h"
+#include "dsound_service_adapter.h"
 #include "input_host_win32.h"
 #include "overlay_text.h"
 #include "runtime.h"
@@ -159,6 +160,11 @@ enum {
     RESULTS_QUIT = 3,
     MATCH_OVER = 0x004D6FC8u,
     RESULTS_SHOW_FRAMES = 300,
+    /* On the vacation base the game's own results scene plays out: A at
+       10 s, the forced close at GAME_OVER_FRAMES still. */
+    VAC_RESULTS_SHOW_FRAMES = 600,
+    /* ROUND CLEAR over the map once the results are gone. */
+    ROUND_CLEAR_MAP_FRAMES = 4 * 60,
     GAME_OVER_FRAMES = 15 * 60, /* post-match screens never wait longer than 15 s */
     RESULTS_HOLD = 600,
 
@@ -257,6 +263,16 @@ enum {
     NO_PARTNER = 0xFE,
     PARTNER_AFFINITY = 70,
     MAP_LOCATION = 0x003AF875u,
+    /* The message window (the talk box at the bottom): its state (0
+       closed; 7 a line shown, waiting) and its mode (2 shown, 6 hidden, as
+       its setup 0x8ED20 leaves it). Its update (0x8EF30) closes the window
+       by itself once the mode is no longer 2. The map's line of the day
+       opens it as the vacation starts; a jump to volleyball does not close
+       it, and its box then stays drawn through the whole match. */
+    MESSAGE_STATE = 0x005C5BA0u,
+    MESSAGE_MODE = 0x005C6078u,
+    MESSAGE_MODE_SHOWN = 2,
+    MESSAGE_MODE_HIDDEN = 6,
     /* Hopping (place 16, task 0xA6080): its state (0 waiting for START,
        1 hopping, 7 the far side reached, 6 fell in), the running Nice
        Points, which the game zeroes when a crossing ends, and the done flag
@@ -361,6 +377,17 @@ static void vac_go(VacationStep step)
 {
     vac.step = step;
     vac.frames = 0u;
+}
+
+/* Closes a talk left open behind TRANSITION (the map's line of the day),
+   as its own update does when the mode leaves "shown": the box never
+   reaches the court. Seam: the message window's state and mode. */
+static void close_message_window(void)
+{
+    if (*recomp_memory_u32(MESSAGE_MODE) != MESSAGE_MODE_SHOWN) return;
+    *recomp_memory_u32(MESSAGE_STATE) = 0u;
+    *recomp_memory_u32(MESSAGE_MODE) = MESSAGE_MODE_HIDDEN;
+    fprintf(stderr, "[arcade] talk box closed before the match\n");
 }
 
 /* ---- Input ---------------------------------------------------------------- */
@@ -1459,11 +1486,14 @@ static void vac_island(void)
     vac.map_frames = place == ARCADE_PLACE_MAP && !arcade_vacation_pending() ? vac.map_frames + 1u : 0u;
     hide = HIDE_ALL;
     if (vac.step != VAC_LEAVE) vac_hold_time(place);
-    /* The vacation's results wait for A: it is pressed once ROUND CLEAR
-       (or the continue countdown) has had its time; should they still not
-       close, they are quit as the pause menu's quit does, within 15 s. */
-    if (vac.step == VAC_RESULTS && place == ARCADE_PLACE_VOLLEYBALL && vac.frames >= RESULTS_SHOW_FRAMES) auto_a = true;
-    if (vac.step == VAC_RESULTS && place == ARCADE_PLACE_VOLLEYBALL && vac.frames >= GAME_OVER_FRAMES && !vac.forced) {
+    /* The vacation's results wait for A: it is pressed once the scene has
+       had its time, or at once when START continued over it; should they
+       still not close, they are quit as the pause menu's quit does, within
+       15 s. */
+    const bool results_open = place == ARCADE_PLACE_VOLLEYBALL &&
+                              (vac.step == VAC_RESULTS || vac.step == VAC_TO_MATCH);
+    if (results_open && (vac.step == VAC_TO_MATCH || vac.frames >= VAC_RESULTS_SHOW_FRAMES)) auto_a = true;
+    if (results_open && vac.frames >= GAME_OVER_FRAMES && !vac.forced) {
         *recomp_memory_u32(RESULTS_CHOICE) = 1u;
         *recomp_memory(MATCH_OVER, 1u) = 1u;
         vac.forced = true;
@@ -1475,6 +1505,7 @@ static void vac_island(void)
         if (run.state == ARCADE_MATCH) {
             fprintf(stderr, "[arcade] continue: round %u again\n", run.round + 1u);
             vac.armed = false;
+            vac.forced = false;
             vac_go(VAC_TO_MATCH);
         }
         return;
@@ -1494,6 +1525,7 @@ static void vac_island(void)
         if (place == ARCADE_PLACE_MAP) vac_go(VAC_TO_MATCH);
         break;
     case VAC_TO_MATCH:
+        if (place != ARCADE_PLACE_VOLLEYBALL) close_message_window(); /* not the results' own */
         if (place == ARCADE_PLACE_MAP) {
             if (vac.map_frames >= MAP_SETTLE_FRAMES) {
                 vac_cast();
@@ -1506,11 +1538,13 @@ static void vac_island(void)
         }
         break;
     case VAC_MATCH:
+        if (place != ARCADE_PLACE_VOLLEYBALL) close_message_window(); /* still on the way */
         vac_match(place);
         break;
     case VAC_RESULTS:
-        /* A won round: ROUND CLEAR over the results, then over the map. */
-        if (vac.frames >= RESULTS_SHOW_FRAMES && place == ARCADE_PLACE_MAP) vac_after_round();
+        /* A won round: the game's results scene, then ROUND CLEAR over
+           the map. */
+        if (place == ARCADE_PLACE_MAP && vac.map_frames >= ROUND_CLEAR_MAP_FRAMES) vac_after_round();
         break;
     case VAC_HOP_GO:
         if (place == ARCADE_PLACE_HOPPING) {
@@ -1832,7 +1866,11 @@ static ArcadeUiScreen pick_screen(uint8_t scene)
                 if (ui_screen == ARCADE_UI_ROUND_INTRO && ui_frame >= ROUND_INTRO_FRAMES) return ARCADE_UI_MATCH;
                 if (ui_screen == ARCADE_UI_MATCH) return ARCADE_UI_MATCH;
                 return ARCADE_UI_ROUND_INTRO;
-            case VAC_RESULTS: return ARCADE_UI_ROUND_CLEAR;
+            case VAC_RESULTS:
+                /* The game's own results scene plays out; ROUND CLEAR
+                   follows over the map. */
+                if (arcade_vacation_place() == ARCADE_PLACE_MAP) return ARCADE_UI_ROUND_CLEAR;
+                return arcade_vacation_place() == ARCADE_PLACE_VOLLEYBALL ? ARCADE_UI_NONE : ARCADE_UI_TRANSITION;
             /* The game's own Hopping and blackjack table, once under way. */
             case VAC_HOP: return vac.hop_started ? ARCADE_UI_NONE : ARCADE_UI_TRANSITION;
             case VAC_TABLE: return vac.dealt ? ARCADE_UI_NONE : ARCADE_UI_TRANSITION;
@@ -1858,6 +1896,26 @@ static ArcadeUiScreen pick_screen(uint8_t scene)
     }
 }
 
+/* Game sound is muted while TRANSITION covers a run's loads: the menus
+   walked after the picks (their clicks), the map talk answered and the
+   jumps between places. The host output only: the game's buffers keep
+   their clocks, so music and voices go on in step once it lifts. */
+static void transition_mute(bool mute)
+{
+    static bool muted;
+    static uint32_t plays;
+
+    if (mute == muted) return;
+    muted = mute;
+    recomp_dsound_service_adapter_set_muted(mute ? 1 : 0);
+    if (mute) {
+        plays = recomp_dsound_service_adapter_muted_plays();
+    } else {
+        fprintf(stderr, "[arcade] sound back on; %u sound plays muted under the transition\n",
+                (unsigned)(recomp_dsound_service_adapter_muted_plays() - plays));
+    }
+}
+
 static void show(uint8_t scene)
 {
     ArcadeUiView view;
@@ -1875,6 +1933,7 @@ static void show(uint8_t scene)
     }
     ui_frame = screen == ui_screen ? ui_frame + 1u : 0u;
     ui_screen = screen;
+    transition_mute(run.state == ARCADE_MATCH && screen == ARCADE_UI_TRANSITION);
     if (screen == ARCADE_UI_NONE) {
         recomp_canvas_clear(&canvas);
         recomp_overlay_canvas_publish(&canvas);
@@ -1982,6 +2041,8 @@ static void show(uint8_t scene)
         }
     }
     if (screen == ARCADE_UI_CONTINUE) {
+        view.over_results = recomp_arcade_vacation_base() && scene == SCENE_ISLAND &&
+                            arcade_vacation_place() == ARCADE_PLACE_VOLLEYBALL;
         view.seconds_left = (uint8_t)((run.continue_frames_left + FPS - 1u) / FPS);
         view.seconds_total = config.continue_seconds;
     }

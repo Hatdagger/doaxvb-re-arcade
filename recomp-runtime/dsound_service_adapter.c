@@ -90,12 +90,21 @@ static inline int is_clock_owner(void) {
 #endif
 
 static int output_muted; // set on the game thread, read by pump_buffer, both under clock_lock
+static uint32_t muted_plays; // Play calls made while muted, for logs
 
 void recomp_dsound_service_adapter_set_muted(int muted)
 {
     LOCK_CLOCKS();
     output_muted = muted;
     UNLOCK_CLOCKS();
+}
+
+uint32_t recomp_dsound_service_adapter_muted_plays(void)
+{
+    LOCK_CLOCKS();
+    const uint32_t plays = muted_plays;
+    UNLOCK_CLOCKS();
+    return plays;
 }
 
 static void retire_buffer(BufferClock *clock)
@@ -379,6 +388,7 @@ static void buffer_call(uint32_t operation, uint32_t argument_count)
     }
     LOCK_CLOCKS();
     clock = buffer_clock(address);
+    if (operation == 0x001f8fd8u && output_muted) ++muted_plays;
     if (operation == 0x001f8fd8u && reported_plays++ < 16u) {
         uint32_t settings = *recomp_memory_u32(address);
         fprintf(stderr, "recomp audio: Play buffer=%08" PRIx32

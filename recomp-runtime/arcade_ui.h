@@ -123,6 +123,9 @@ typedef struct ArcadeUiView {
     /* Draw the screen over a summer sky and sea instead of the game's
        picture: the island map or a place the run passes through. */
     bool backdrop;
+    /* CONTINUE? over the game's own results scene: kept to the top of the
+       screen, undimmed, so the game's score panel stays in view. */
+    bool over_results;
     /* A How to Play lesson over the live CPU demo: drawn as a caption that
        leaves the court in view, not over the drawn court. */
     bool live;
