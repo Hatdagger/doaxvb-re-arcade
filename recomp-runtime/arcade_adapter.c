@@ -1060,6 +1060,15 @@ static bool demo_is_movie(uint8_t scene)
     return scene == 2u && movie_seen_frames > 0u;
 }
 
+/* Demo visits take turns: a clean DEMO PLAY (coin prompt only), then a
+   HOW TO PLAY segment with the lessons over the live match. */
+static uint32_t demo_visits;
+static bool visit_was_movie;
+static bool how_to_play_visit(void)
+{
+    return (demo_visits & 1u) != 0u;
+}
+
 static ArcadeUiScreen live_lesson_page(void)
 {
     if (live_frames == 0u) {
@@ -1124,7 +1133,10 @@ static ArcadeUiScreen pick_screen(uint8_t scene)
     if (run.state == ARCADE_ATTRACT && rating_frames > 0u) return ARCADE_UI_RATING;
     if (run.state == ARCADE_ATTRACT && scene == SCENE_ATTRACT && config.attract_demo && !demo_is_movie(scene)) {
         attract_frame = 0u; /* the next island visit starts on the title */
-        return live_lesson_page();
+        if (how_to_play_visit()) return live_lesson_page();
+        live_frames = 0u;
+        live_lesson = ARCADE_UI_LESSONS - 1u; /* the segment starts on the serve */
+        return ARCADE_UI_TITLE;
     }
     if (run.state == ARCADE_ATTRACT && finale_scores_frames > 0u) return ARCADE_UI_HIGH_SCORES;
     switch (run.state) {
@@ -1469,7 +1481,10 @@ void recomp_arcade_frame(void)
                 ((run.state == ARCADE_NAME_ENTRY && run.rounds != 0u && arcade_run_cleared(&run) >= run.rounds) ||
                  (run.state == ARCADE_ATTRACT && (finale_frames > 0u || finale_scores_frames > 0u))));
     watch_movie();
+    if (demo_is_movie(scene)) visit_was_movie = true;
     if (scene != rating_scene) {
+        if (rating_scene == SCENE_ATTRACT && !visit_was_movie && run.state == ARCADE_ATTRACT) ++demo_visits;
+        if (rating_scene == SCENE_ATTRACT) visit_was_movie = false;
         if (rating_scene != 0xFFu && run.state == ARCADE_ATTRACT &&
             ((scene == SCENE_ATTRACT && config.attract_demo && !demo_is_movie(scene)) || (scene == SCENE_TITLE && !config.attract_demo))) {
             rating_frames = 6u * FPS;

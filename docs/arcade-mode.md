@@ -76,9 +76,10 @@ limiting them to unlocked ones waits for a release.
   descriptors) as plain text, with a note that this edition is unrated:
   8 s at boot, then 6 s between island visits, over the start of the CPU
   demo (or of the island when the demo is off).
-- **How to Play over the demo.** While the CPU demo plays (GAMEPLAY DEMO
-  on), the lessons run as captions over the live match (`view.live`), each
-  for 10 s in turn. The demo does not count points in the team scores
+- **How to Play over the demo.** Demo visits take turns: one plays clean
+  (DEMO PLAY, the coin prompt only), the next is its own HOW TO PLAY
+  segment, the lessons as captions over the live match (`view.live`), each
+  for 10 s in turn from the serve. The demo does not count points in the team scores
   0x4D94FE/FF (smoke test, 45 s with rallies), so lessons cannot follow its
   serves yet. The island pages keep the drawn-court lessons.
 - **Run.** START with a credit opens team select: the player picks a girl,
