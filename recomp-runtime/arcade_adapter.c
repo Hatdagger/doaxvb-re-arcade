@@ -286,6 +286,7 @@ enum {
     BET_SECONDS = 10,
     PAYOUT_FRAMES = 4 * 60,
     STEP_LIMIT_FRAMES = 40 * 60,     /* a jump between places that never lands */
+    CASINO_QUIT_FRAMES = 3 * 60,     /* B at the table before its phase is cleared */
     HOPPING_LIMIT_FRAMES = 150 * 60, /* two crossings take well under a minute */
     HAND_LIMIT_FRAMES = 120 * 60
 };
@@ -1581,6 +1582,13 @@ static void vac_island(void)
         if (place == ARCADE_PLACE_CASINO && mem8(CASINO_PHASE) != 0u) {
             /* Quit, while the table waits for a bet. */
             if (mem8(CASINO_PHASE) == CASINO_PHASE_TABLE && mem8(CASINO_STEP) == CASINO_STEP_BETTING) auto_b = true;
+            /* The table can ignore the pulsed B after the last hand (seen on
+               the PC test of 881f748). Clearing the phase leaves it the same
+               way: the game goes on to the pool and the map by itself. */
+            if (vac.frames >= CASINO_QUIT_FRAMES) {
+                *recomp_memory(CASINO_PHASE, 1u) = 0u;
+                fprintf(stderr, "[arcade] casino table closed\n");
+            }
         } else if (place != ARCADE_PLACE_NONE) {
             vac_go(VAC_TO_MATCH);
         }
