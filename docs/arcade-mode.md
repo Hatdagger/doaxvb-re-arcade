@@ -80,6 +80,14 @@ limiting them to unlocked ones waits for a release.
   user's choice, 8 Dec 2026): the CPU demo plays clean, with the coin
   prompt only. The live-caption layout (`view.live`) stays in arcade_ui,
   unused for now.
+- **Display and quality.** RunArcade.cmd skips the launcher, so with
+  `RECOMP_ARCADE=1` tools/run_game.py takes the launcher's saved display,
+  quality and volume choices from `private/launcher.json` (resolution,
+  MSAA/SMAA, upscaling, anisotropy, DLSS, frame rate, renderer, lighting
+  extras, volume). It starts in borderless fullscreen unless the launcher
+  saved Windowed. Gameplay choices there (title idle, demo cuts, free
+  camera, unlocked swimsuits) are not taken. Variables already set win.
+  Alt+Enter still switches fullscreen in game.
 - **Run.** START with a credit opens team select: the player picks a girl,
   her swimsuit and a partner. Then the run's rounds follow, each against a
   new CPU pair on a new court.

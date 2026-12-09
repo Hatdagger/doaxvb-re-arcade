@@ -110,6 +110,68 @@ def saved_launcher_settings(root):
         return {}
 
 
+def arcade_launcher_settings(root):
+    """Arcade mode (RECOMP_ARCADE=1, RunArcade.cmd) skips the launcher, so it
+    takes the launcher's saved display, quality and volume choices from
+    private/launcher.json. Gameplay choices (title idle, demo cuts, free
+    camera, unlocked swimsuits) stay out: the arcade sets its own. A cabinet
+    starts in borderless fullscreen unless the launcher saved "windowed"."""
+    try:
+        saved = json.loads((root / "private" / "launcher.json").read_text(encoding="utf-8-sig"))
+        if not isinstance(saved, dict):
+            saved = {}
+    except (OSError, ValueError):
+        saved = {}
+
+    def number(key, default):
+        try:
+            return float(saved.get(key, default))
+        except (TypeError, ValueError):
+            return float(default)
+
+    def flag(key, default=False):
+        value = saved.get(key, default)
+        return "1" if value is True else "0"
+
+    def text(value):
+        return f"{value:.4f}".rstrip("0").rstrip(".")
+
+    settings = {
+        "RECOMP_D3D_WINDOW_MODE": "windowed" if saved.get("windowMode") == "windowed" else "borderless",
+        "RECOMP_D3D_WINDOW_HEIGHT": str(int(number("windowHeight", 0))),
+        "RECOMP_D3D_SCALE": text(number("height", 1080) / 480),
+        "RECOMP_D3D_MSAA": str(int(number("msaa", 1))),
+        "RECOMP_D3D_SMAA": flag("smaa"),
+        "RECOMP_D3D_UPSCALE": saved.get("upscale") if saved.get("upscale") in ("fsr", "bilinear") else "fsr",
+        "RECOMP_D3D_SHARPNESS": text(number("sharpness", 50) / 100),
+        "RECOMP_D3D_ANISOTROPY": str(int(number("anisotropy", 0))),
+        "RECOMP_D3D_SUN_SHADOW": flag("sun_shadows"),
+        "RECOMP_D3D_VRR": flag("vrr"),
+        "RECOMP_D3D_FOG": "0" if saved.get("fog") is False else "1",
+        "RECOMP_D3D_PIXEL_LIGHTING": flag("pixelLighting"),
+        "RECOMP_D3D_SMOOTH_NORMALS": flag("smoothNormals"),
+        "RECOMP_D3D_RTGI": flag("rtgi"),
+        "RECOMP_D3D_RTGI_STRENGTH": text(number("rtgiStrength", 1)),
+        "RECOMP_D3D_RTGI_HITCOLOR": flag("rtgiHitColor", True),
+        "RECOMP_AUDIO_GAIN": text(number("volume", 100) / 100),
+        "RECOMP_MUSIC_SHUFFLE": flag("shuffle"),
+    }
+    if saved.get("dlss") in ("dlaa", "quality", "balanced", "performance", "ultra"):
+        settings["RECOMP_D3D_DLSS"] = saved["dlss"]
+    if saved.get("frameRate") in ("120", "auto", "unlocked"):
+        settings["RECOMP_SPLIT_RATE"] = saved["frameRate"]
+    if saved.get("renderer") in ("d3d11", "vulkan"):
+        settings["RECOMP_RENDERER"] = saved["renderer"]
+    return settings
+
+
+def apply_arcade_settings(root):
+    if os.environ.get("RECOMP_ARCADE") != "1":
+        return
+    for name, value in arcade_launcher_settings(root).items():
+        os.environ.setdefault(name, value)
+
+
 def run(runner, image, root, receipt_path=None):
     log_path = root / "private" / ("run-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f") + ".log")
     env = dict(os.environ, RECOMP_USER_MUSIC=str(root / "private" / "UserMusic"))
@@ -146,6 +208,7 @@ if __name__ == "__main__":
     parser.add_argument("receipt", nargs="?", type=Path, help="Select a private build-receipt.json")
     args = parser.parse_args()
     try:
+        apply_arcade_settings(package_root())
         sys.exit(launch(package_root(), args.receipt))
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"Cannot launch: {error}", file=sys.stderr)
