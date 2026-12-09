@@ -829,6 +829,14 @@ std::vector<AnalogPulse> inputAnalogPulses;
     }
 #endif
 
+    // Arcade runs on the vacation base play from saves of their own, fresh at
+    // each launch, so the player's vacations and profile are never touched.
+    if (recomp_arcade_enabled() && recomp_arcade_vacation_base() && recomp_save_get_session() == nullptr) {
+        std::error_code error;
+        std::filesystem::remove_all(std::filesystem::path(recomp_disc_root_path) / ".recomp-storage" / "arcade", error);
+        recomp_save_set_session("arcade");
+    }
+
     if (!recomp_save_initialize(recomp_disc_root_path)) {
         std::cerr << "recomp runner: save recovery failed; guest not started\n";
         return 2;

@@ -33,11 +33,36 @@ enum {
    current. */
 uint8_t arcade_vacation_next_step(uint8_t current, uint8_t target);
 
-/* Runtime side, RECOMP_ARCADE=1 only. Asks for a jump; the frame hook
-   takes one step each time the place machine is idle. */
+/* True when target is above current on the parent chain: a jump there
+   goes back, one place a step (the pool from hopping, the map from the
+   Casino). */
+bool arcade_vacation_is_above(uint8_t current, uint8_t target);
+
+/* Map locations (the map's cursor, 0x3AF875): the beaches with a court. */
+enum {
+    ARCADE_LOCATION_NIKI = 0,
+    ARCADE_LOCATION_PRIVATE = 1,
+    ARCADE_LOCATION_JUNGLE = 2,
+    ARCADE_LOCATION_BASS = 3,
+    ARCADE_LOCATION_POOLSIDE = 7
+};
+/* The beach of an Exhibition court (table 0x2A7A40, three times of day a
+   beach: 0-2 Niki, 3-5 Private, 6-7 Jungle, 9 Bass Island);
+   ARCADE_PLACE_NONE for another. */
+uint8_t arcade_vacation_beach_for_court(uint8_t court);
+
+/* Runtime side, RECOMP_ARCADE=1 only. Asks for a jump, down to a child
+   place or back up towards the map; the frame hook takes one step each
+   time the place machine is idle. */
 void arcade_vacation_request(uint8_t place);
 bool arcade_vacation_pending(void);
 void arcade_vacation_frame(void);
+/* The island place running now (its machine idle on it), or
+   ARCADE_PLACE_NONE off the island, between places or in its menus. */
+uint8_t arcade_vacation_place(void);
+/* Calls a game function, cdecl with one argument, as the game would.
+   False when there is no code at address. */
+bool arcade_vacation_call(uint32_t address, uint32_t argument);
 
 #ifdef __cplusplus
 }

@@ -111,6 +111,26 @@ ArcadeBonus arcade_bonus_after_round(uint8_t rounds, uint8_t cleared)
     return cleared == 2u ? ARCADE_BONUS_HOPPING : cleared == 4u ? ARCADE_BONUS_CASINO : ARCADE_BONUS_NONE;
 }
 
+uint32_t arcade_hopping_bonus(uint32_t nice_points, bool fell)
+{
+    return fell ? nice_points : nice_points + ARCADE_HOPPING_CLEAR_POINTS;
+}
+
+uint32_t arcade_casino_stake(uint32_t score, uint8_t hands)
+{
+    return hands == 3u ? score / 3u : hands == 1u ? score : 0u;
+}
+
+uint32_t arcade_casino_winnings(uint32_t stake, uint32_t money_after)
+{
+    /* Back on the table: the stake in hand plus the bet's return. A won
+       hand returns twice the bet, a doubled one four times, a blackjack two
+       and a half; the stake in hand and the bet itself are not winnings. */
+    const uint64_t spent = 2u * (uint64_t)stake;
+
+    return money_after > spent ? (uint32_t)(money_after - spent) : 0u;
+}
+
 static uint8_t run_length(uint8_t rounds)
 {
     return rounds == ARCADE_ROUNDS || rounds == ARCADE_ROUNDS_SHORT ? rounds : ARCADE_ROUNDS_REGULAR;

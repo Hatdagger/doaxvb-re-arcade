@@ -112,6 +112,21 @@ typedef enum ArcadeBonus { ARCADE_BONUS_NONE = 0, ARCADE_BONUS_HOPPING, ARCADE_B
    4; extended Hopping after 4, casino after 6. */
 ArcadeBonus arcade_bonus_after_round(uint8_t rounds, uint8_t cleared);
 
+/* Hopping: two stages (two crossings of the pool). The bonus is the Nice
+   Points earned, kept after a fall, plus ARCADE_HOPPING_CLEAR_POINTS when
+   both stages were cleared without one. */
+enum { ARCADE_HOPPING_STAGES = 2, ARCADE_HOPPING_CLEAR_POINTS = 50000 };
+uint32_t arcade_hopping_bonus(uint32_t nice_points, bool fell);
+
+/* Casino: the player stakes the whole score on one hand, or a third of it
+   on each of three. The stake of each hand; 0 when nothing can be staked. */
+uint32_t arcade_casino_stake(uint32_t score, uint8_t hands);
+/* What a blackjack hand adds to the score. The table starts the hand with
+   the stake on the bet and the stake again in hand (room to double down);
+   money_after is the money in hand once the hand is settled. Only winnings
+   count: a push, a loss or a surrender adds 0 and never costs the score. */
+uint32_t arcade_casino_winnings(uint32_t stake, uint32_t money_after);
+
 /* ---- Coins and credits ---------------------------------------------- */
 
 /* A coin switch closes for 30..100 ms; edges closer than this to the last

@@ -12,7 +12,10 @@
    place's scene and panels (hopping -> place 10 drew the hopping HUD over
    a broken island; map -> hopping crashed). Leaving the island (10) is no
    jump target: its talk waits for an answer and then ends the visit.
-   Volleyball (11) needs the beach invitation's teams first; not mapped. */
+   Volleyball (11) hangs off the map: its enter (0xCD5D0) builds the teams
+   from the girl records (location +0xEE, partner +0xEF) and the map's
+   cursor (0x3AF875), so a jump there needs those written first, as arcade
+   mode does (arcade_adapter.c). */
 static const uint8_t place_parent[ARCADE_PLACE_COUNT] = {
     [0] = ARCADE_PLACE_NONE,
     [ARCADE_PLACE_MAP] = ARCADE_PLACE_NONE,
@@ -25,7 +28,7 @@ static const uint8_t place_parent[ARCADE_PLACE_COUNT] = {
     [ARCADE_PLACE_CASINO] = ARCADE_PLACE_POOL,
     [9] = ARCADE_PLACE_NONE,
     [ARCADE_PLACE_LEAVE_ISLAND] = ARCADE_PLACE_NONE,
-    [ARCADE_PLACE_VOLLEYBALL] = ARCADE_PLACE_NONE,
+    [ARCADE_PLACE_VOLLEYBALL] = ARCADE_PLACE_MAP,
     [12] = ARCADE_PLACE_NONE,
     [13] = ARCADE_PLACE_NONE,
     [14] = ARCADE_PLACE_NONE,
@@ -49,6 +52,29 @@ uint8_t arcade_vacation_next_step(uint8_t current, uint8_t target)
         if (parent == ARCADE_PLACE_NONE) return ARCADE_PLACE_NONE;
         step = parent;
     }
+    return ARCADE_PLACE_NONE;
+}
+
+bool arcade_vacation_is_above(uint8_t current, uint8_t target)
+{
+    uint8_t step = current;
+    unsigned guard;
+
+    if (current >= ARCADE_PLACE_COUNT || target >= ARCADE_PLACE_COUNT || current == target) return false;
+    for (guard = 0u; guard < ARCADE_PLACE_COUNT; ++guard) {
+        step = place_parent[step];
+        if (step == target) return true;
+        if (step == ARCADE_PLACE_NONE) return false;
+    }
+    return false;
+}
+
+uint8_t arcade_vacation_beach_for_court(uint8_t court)
+{
+    if (court <= 2u) return ARCADE_LOCATION_NIKI;
+    if (court <= 5u) return ARCADE_LOCATION_PRIVATE;
+    if (court <= 7u) return ARCADE_LOCATION_JUNGLE;
+    if (court == 9u) return ARCADE_LOCATION_BASS;
     return ARCADE_PLACE_NONE;
 }
 
@@ -84,6 +110,12 @@ uint8_t arcade_vacation_next_step(uint8_t current, uint8_t target)
    wrapper makes a jump the same call as the menu's choice. Seam: called
    through recomp_dispatch until the place machine is decompiled. */
 #define GOTO_PLACE 0xF2A90u
+/* Game-owned: void back_place(int kind) at 0xF2B50, what hopping's place
+   update (0xDE510) calls with 1 to return to the pool once the game is
+   done: it leaves the current place for the one below it on the machine's
+   history. Same seam as GOTO_PLACE. */
+#define BACK_PLACE 0xF2B50u
+#define BACK_KIND 1u
 
 static uint8_t requested = ARCADE_PLACE_NONE;
 static bool environment_read;
@@ -95,7 +127,7 @@ void arcade_vacation_request(uint8_t place)
 
 bool arcade_vacation_pending(void) { return requested != ARCADE_PLACE_NONE; }
 
-static bool enter_child(uint8_t place)
+bool arcade_vacation_call(uint32_t address, uint32_t argument)
 {
     const RecompRegisters registers = recomp_runtime.registers;
     RecompFpuContext fpu;
@@ -104,11 +136,22 @@ static bool enter_child(uint8_t place)
     recomp_fpu_context_save(&fpu);
     recomp_runtime.registers.esp -= 8u;
     *recomp_memory_u32(recomp_runtime.registers.esp) = 0u;
-    *recomp_memory_u32(recomp_runtime.registers.esp + 4u) = place;
-    called = recomp_dispatch(GOTO_PLACE);
+    *recomp_memory_u32(recomp_runtime.registers.esp + 4u) = argument;
+    called = recomp_dispatch(address);
     recomp_runtime.registers = registers;
     recomp_fpu_context_restore(&fpu);
     return called;
+}
+
+uint8_t arcade_vacation_place(void)
+{
+    const uint8_t current = *recomp_memory(PLACE_MACHINE, 1u);
+
+    if (*recomp_memory_u32(PLACE_TABLE) != ISLAND_PLACE_TABLE || current >= ARCADE_PLACE_COUNT ||
+        *recomp_memory_u32(PLACE_PHASE) != PLACE_PHASE_RUNNING) {
+        return ARCADE_PLACE_NONE;
+    }
+    return current;
 }
 
 void arcade_vacation_frame(void)
@@ -140,15 +183,26 @@ void arcade_vacation_frame(void)
         requested = ARCADE_PLACE_NONE;
         return;
     }
+    if (arcade_vacation_is_above(current, requested)) {
+        if (!arcade_vacation_call(BACK_PLACE, BACK_KIND)) requested = ARCADE_PLACE_NONE;
+        return;
+    }
     step = arcade_vacation_next_step(current, requested);
     if (step == ARCADE_PLACE_NONE) {
         requested = ARCADE_PLACE_NONE;
         return;
     }
-    if (!enter_child(step)) requested = ARCADE_PLACE_NONE;
+    if (!arcade_vacation_call(GOTO_PLACE, step)) requested = ARCADE_PLACE_NONE;
 }
 #else
 void arcade_vacation_request(uint8_t place) { (void)place; }
 bool arcade_vacation_pending(void) { return false; }
 void arcade_vacation_frame(void) {}
+uint8_t arcade_vacation_place(void) { return ARCADE_PLACE_NONE; }
+bool arcade_vacation_call(uint32_t address, uint32_t argument)
+{
+    (void)address;
+    (void)argument;
+    return false;
+}
 #endif

@@ -1,8 +1,10 @@
 # Arcade mode
 
 Work in progress in this fork. Arcade mode turns the game into a coin-op
-cabinet: a coin buys a credit, and a credit buys a run of 3, 6 or 8 Exhibition
-matches against CPU pairs. The run's prize money is its score. A finished or
+cabinet: a coin buys a credit, and a credit buys a run of 3, 6 or 8
+matches against CPU pairs, played inside a vacation on the island (see
+[Vacation base](#vacation-base); `RECOMP_ARCADE_BASE=exhibition` plays them
+as Exhibition matches instead). The run's prize money is its score. A finished or
 abandoned run goes to name entry and a top 10 high score table.
 
 Set `RECOMP_ARCADE=1` before the runner starts to turn it on. The rules
@@ -272,6 +274,86 @@ a whole arcade run with made-up match results through the real model and
 paints each frame's canvas over a sketch of the scene that would be behind
 it. Keyboard: arrows, Z X C V for A B X Y, Enter START, Shift SELECT, 5
 coin. The output is a build product: do not commit it.
+
+## Vacation base
+
+By default a run is played inside a fresh vacation, so the matches,
+the time of day, the island and the bonus games are the game's own. The
+Exhibition flow of [Playing it](#playing-it-first-version) stays as a
+fallback with `RECOMP_ARCADE_BASE=exhibition`. The adapter's vacation code
+is the "Vacation base" section of `arcade_adapter.c`; the place jumps it
+uses are in `arcade_vacation.c` ([Vacation place jumps](#vacation-place-jumps)).
+
+**Saves.** On the vacation base the runner gives the run its own save
+session (`recomp_save_set_session("arcade")`, so saves go to
+`.recomp-storage/arcade/partition1`) and empties it at each start: a
+player's own vacations and profile are never read or written. The game
+saves the profile, which holds the vacations, after matches, so from the
+second run of a launch Vacation 1 is taken: the adapter picks *Delete a
+saved game* in its prompt and answers *Yes*, then *New Game*.
+
+**Start.** After our picker (the game's menus stay hidden behind
+TRANSITION) the adapter chooses GO TO ZACK ISLAND (main menu item 0), the
+first vacation row and *New Game* in the save prompt (list widget 2; list
+widgets start at `0x5C5800`, `0xD0` apart: `+0x1A` cursor, `+0x5C` count,
+`+0x60` item texts, `+0x88` phase, 2 open). When the game marks the new
+vacation (`0x9D9939` = `0xFE`), the adapter calls the vacation's start
+`0xCA340` with the picked girl's index and holds the time index
+(`0x9D9937`, copy `0x9D9938`) at day 2: day 2 has no tutorial or
+arrival talks and no airplane screen, and the map opens.
+
+**Time of day.** Each frame the index is held at day 2 and the round's part
+of the day (`arcade_round_time_of_day`); off the court the drawn part
+(`0x41EFEB`) is written too. The game advances the index at a match's end
+(`0xCA708`), so while a round's results show the index is held one part
+back and the game's own step lands on it.
+
+**Rounds.** Before each round the adapter writes the girl records
+(`0x9D85DE` + `0xFE` × girl: `+0xEE` map location, `+0xEF` partner, `0xFE`
+none, `+0xF5` + girl affinity): the team as each other's partners with
+affinity at least 70, the round's two opponents together at the beach of
+the drawn court (courts 0-2 Niki, 3-5 Private, 6-7 Jungle, 9 Bass), and
+everyone else at Poolside alone. It moves the map cursor (`0x3AF875`) to
+that beach and jumps the island to volleyball (place 11, a child of the
+map). The match then runs inside the island scene; its points to win and
+the hidden buttons are set as on Exhibition. The vacation's results wait
+for A, which the adapter presses after ROUND CLEAR's time (forced closed at
+15 s); then back to the map, the next round or a bonus.
+
+**Hopping bonus** (after the round `arcade_bonus_after_round` names): map,
+pool, hopping (place 16). The adapter presses START at the wait
+(`0xB3C3C0` = 0); the player hops with the game's own controls. State 7 is
+a crossing done (its running points, `0x5DEE20`, end at 2500 for the
+clear), 6 a fall. Two crossings, or a fall, end it: the adapter sets the
+game's done flag (`0x2F5E58` = 1), and the game itself returns to the pool.
+The bonus is the Nice Points, plus 50,000 for clearing both
+(`arcade_hopping_bonus`), shown on HOPPING BONUS for 7 s.
+
+**Casino bonus.** Map, pool by day, Casino (place 8), blackjack (game
+`0x41F1EE` = 2). The player picks one hand with the whole score or three
+of a third each (`arcade_casino_stake`). At each betting step (`0x41F1F1` =
+0) the adapter writes the money (`0x41F1D8`) and bet (`0x41F1E8`) to the
+stake and deals (X); the player plays the hand with the game's controls (A
+hit, B stand, X double, Y surrender). The hand settles when the table phase
+(`0x41F1F0`) shows 1 for a frame; the winnings are what the money gained
+beyond the stake (`arcade_casino_winnings`), so a loss costs nothing, and
+BONUS_PAYOUT shows them for 4 s. After the last hand the adapter goes back
+to the map.
+
+**End.** A lost round goes to CONTINUE as before; a continue replays the
+round on the same court. Name entry and the finale follow the run's end;
+then the adapter writes `0x4D72E3` = `0xFF` on the map, which ends the
+visit as a finished vacation does, and the game returns to the title.
+
+**Seams** (generated game code the adapter calls or writes, to replace
+with readable source): the vacation start `0xCA340`, the island goto
+`0xF2A90` and back `0xF2B50`, the end-of-visit byte `0x4D72E3`, and the
+casino and hopping state bytes above.
+
+**Open.** The run's swimsuits and the opponents' attitude are not yet
+applied to vacation matches; the finale has no shore shot here; the casino
+camera sits oddly; the game's own Hopping and blackjack controls show their
+own prompts under TRANSITION.
 
 ## Vacation place jumps
 

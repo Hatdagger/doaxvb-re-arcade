@@ -574,18 +574,21 @@ static void draw_pick_run(RecompCanvas *c, const ArcadeUiView *v)
     }
 }
 
+/* A summer sky over the sea, full width. */
+static void draw_backdrop(RecompCanvas *c)
+{
+    RecompCanvasItem *sky = recomp_canvas_fill(c, 0.0f, 0.0f, SCREEN_W, 300.0f, 0.0f, 0xFF2A8FD8u, 0xFFBFE9FBu);
+    if (sky != NULL) sky->flags |= RECOMP_CANVAS_FULL_WIDTH;
+    RecompCanvasItem *sea = recomp_canvas_fill(c, 0.0f, 300.0f, SCREEN_W, 180.0f, 0.0f, 0xFF7FD6EEu, 0xFF0B5F8Fu);
+    if (sea != NULL) sea->flags |= RECOMP_CANVAS_FULL_WIDTH;
+}
+
 static void draw_pick(RecompCanvas *c, const ArcadeUiView *v, bool partner)
 {
     /* The airplane window stays in view: a step badge top left, a timer
        top right, the row of girls along the bottom. */
     const float in = ease(v->frame, 0u, 24u);
-    if (v->cover) {
-        /* A summer sky over the sea in place of the menu behind. */
-        RecompCanvasItem *sky = recomp_canvas_fill(c, 0.0f, 0.0f, SCREEN_W, 300.0f, 0.0f, 0xFF2A8FD8u, 0xFFBFE9FBu);
-        if (sky != NULL) sky->flags |= RECOMP_CANVAS_FULL_WIDTH;
-        RecompCanvasItem *sea = recomp_canvas_fill(c, 0.0f, 300.0f, SCREEN_W, 180.0f, 0.0f, 0xFF7FD6EEu, 0xFF0B5F8Fu);
-        if (sea != NULL) sea->flags |= RECOMP_CANVAS_FULL_WIDTH;
-    }
+    if (v->cover && !v->backdrop) draw_backdrop(c); /* in place of the menu behind */
     step_badge(c, v, partner ? 2u : 1u, partner ? CORAL : AQUA, partner ? "CHOOSE YOUR PARTNER" : "CHOOSE YOUR GIRL");
     if (v->seconds_total != 0u) countdown_ring(c, SCREEN_W - 50.0f, 46.0f, 28.0f, v->seconds_left, v->seconds_total, v->frame);
 
@@ -1862,6 +1865,7 @@ void arcade_ui_draw(const ArcadeUiView *view, RecompCanvas *canvas)
 {
     recomp_canvas_clear(canvas);
     if (view == NULL || canvas == NULL) return;
+    if (view->backdrop && view->screen != ARCADE_UI_NONE && view->screen != ARCADE_UI_TRANSITION) draw_backdrop(canvas);
     switch (view->screen) {
     case ARCADE_UI_TITLE: draw_title(canvas, view); break;
     case ARCADE_UI_HIGH_SCORES: draw_high_scores(canvas, view); break;

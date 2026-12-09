@@ -9,9 +9,13 @@
 extern "C" {
 #endif
 
-/* Arcade mode, opt-in with RECOMP_ARCADE=1: drives Exhibition from the
-   rules in arcade_model.c. See docs/arcade-mode.md. */
+/* Arcade mode, opt-in with RECOMP_ARCADE=1: drives a vacation (or
+   Exhibition) from the rules in arcade_model.c. See docs/arcade-mode.md. */
 bool recomp_arcade_enabled(void);
+/* The game a run is played in: a vacation (the default), or Exhibition
+   with RECOMP_ARCADE_BASE=exhibition. A vacation run plays from saves of
+   its own (the runner's "arcade" save session), never the player's. */
+bool recomp_arcade_vacation_base(void);
 
 /* The arcade input filter sits between the game and the host's pads: it
    reads the raw pads for coins, START and name entry, and hides buttons

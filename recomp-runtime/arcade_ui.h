@@ -120,6 +120,9 @@ typedef struct ArcadeUiView {
     /* Covers the game's screen behind with the overlay's own backdrop,
        for screens shown over a game menu that is not meant to be seen. */
     bool cover;
+    /* Draw the screen over a summer sky and sea instead of the game's
+       picture: the island map or a place the run passes through. */
+    bool backdrop;
     /* A How to Play lesson over the live CPU demo: drawn as a caption that
        leaves the court in view, not over the drawn court. */
     bool live;

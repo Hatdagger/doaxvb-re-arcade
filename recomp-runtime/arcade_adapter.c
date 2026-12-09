@@ -15,6 +15,18 @@ bool recomp_arcade_enabled(void)
     return arcade_setting != 0;
 }
 
+static int base_setting = -1;
+
+bool recomp_arcade_vacation_base(void)
+{
+    if (base_setting < 0) {
+        const char *value = getenv("RECOMP_ARCADE_BASE");
+
+        base_setting = value == NULL || strcmp(value, "exhibition") != 0;
+    }
+    return base_setting != 0;
+}
+
 #ifdef RECOMP_FULL_PROGRAM
 #include "arcade_model.h"
 #include "arcade_ui.h"
@@ -172,6 +184,7 @@ enum {
     STICK_PUSHED = 16000,
     ANALOG_A = 0,
     ANALOG_B = 1,
+    ANALOG_X = 2,
     ANALOG_PRESSED = 0x80,
     PORTS = 4,
     FPS = 60,
@@ -180,6 +193,101 @@ enum {
     PRIZE_SHUTOUT = 150000,
     PRIZE_STEP = 10000,
     PRIZE_BASE_STEPS = 3
+};
+
+/* The vacation base (docs/arcade-mode.md, Vacation base), seen live on
+   the USA executable. */
+enum {
+    SCENE_ISLAND = 1,
+    MENU_SCREEN_SAVE_SELECT = 1,
+    MAIN_MENU_ISLAND = 0, /* GO TO ZACK ISLAND */
+    /* Save select: its step (3 while a vacation is chosen) and the
+       vacation under the cursor, 0-2 (ui_log.c). */
+    SAVE_SELECT_VACATION = 0x009DA12Du,
+    SAVE_SELECT_STEP = 0x009DA130u,
+    SAVE_SELECT_STEP_VACATIONS = 3,
+    /* The list widgets (docs/ui-log.md): 0xD0 bytes each; +0x1A the cursor
+       (u16), +0x5C the item count, +0x60 the item texts, +0x88 the phase. */
+    LIST_BASE = 0x005C5800u,
+    LIST_STRIDE = 0xD0,
+    LIST_CURSOR = 0x1A,
+    LIST_ITEMS = 0x5C,
+    LIST_TEXTS = 0x60,
+    LIST_PHASE = 0x88,
+    LIST_OPEN = 2,
+    LIST_COUNT = 4,
+    LIST_SAVE_PROMPT = 2, /* under a chosen vacation: New Game on an empty one */
+    LIST_PLACE_MENU = 0,  /* a place's own menu, such as the Casino's games */
+    CASINO_BLACKJACK_ITEM = 1,
+    /* The vacation's girl, a character id; a new vacation writes 0xFE
+       here, then plays the opening and the airplane pick. Game-owned:
+       void start_vacation(int girl) at 0xCA340 is what the pick calls with
+       the picked girl's inventory index: it writes her character id and
+       sets up the girl records and shop; with the time index past 255 the
+       island then opens on the map, with no opening, pick or arrival talk.
+       Seam: called through recomp_dispatch. */
+    VACATION_GIRL = 0x009D9939u,
+    VACATION_GIRL_NONE = 0xFE,
+    VACATION_START = 0x000CA340u,
+    /* (day - 1) * 4 + part of day, 255 for a new vacation, and its copy.
+       Arcade runs stay on day 2, which has no scripted events (table
+       0x2A8BC8). The game moves it on after each match; arcade mode puts it
+       back before the map opens, so the night (and its talks) never comes. */
+    TIME_INDEX = 0x009D9937u,
+    TIME_INDEX_COPY = 0x009D9938u,
+    /* The part of day the island's places draw (sky, the hotel for the
+       pool at night), worked out from the time index when the game moves
+       it on (0xCA708 at the end of a match) and copied here (0x2D640). */
+    DRAWN_PART = 0x0041EFEBu,
+    ARCADE_DAY = 2,
+    PARTS_A_DAY = 4,
+    /* The island's place as its scene reads it: 0xFF ends the visit and
+       the scene's update (0xA4B30) goes on to the title. */
+    PLACE_SHOWN = 0x004D72E3u,
+    PLACE_SHOWN_ENDED = 0xFF,
+    /* Girl records, 0xFE bytes each in inventory order: +0xEE where she is
+       (a map location), +0xEF her partner (0xFE none), +0xF5 + girl how
+       much she likes each girl. Volleyball's enter (0xCD5D0) takes the
+       opponents from the pair at the map's location. */
+    GIRL_RECORDS = 0x009D85DEu,
+    GIRL_RECORD_SIZE = 0xFE,
+    RECORD_LOCATION = 0xEE,
+    RECORD_PARTNER = 0xEF,
+    RECORD_AFFINITY = 0xF5,
+    NO_PARTNER = 0xFE,
+    PARTNER_AFFINITY = 70,
+    MAP_LOCATION = 0x003AF875u,
+    /* Hopping (place 16, task 0xA6080): its state (0 waiting for START,
+       1 hopping, 7 the far side reached, 6 fell in), the running Nice
+       Points, which the game zeroes when a crossing ends, and the done flag
+       its place's update (0xDE510) waits for before going back to the pool. */
+    HOP_STATE = 0x00B3C3C0u,
+    HOP_STATE_WAITING = 0,
+    HOP_STATE_PLAYING = 1,
+    HOP_STATE_CLEARED = 7,
+    HOP_POINTS = 0x005DEE20u,
+    HOP_DONE = 0x002F5E58u,
+    /* The Casino's table: money in hand, the bet, the game (2 blackjack),
+       its phase (2 at the table, 1 for the frame a hand is settled, 0 off
+       the table) and its step (0 betting, then the deal and the draws). */
+    CASINO_MONEY = 0x0041F1D8u,
+    CASINO_BET = 0x0041F1E8u,
+    CASINO_GAME = 0x0041F1EEu,
+    CASINO_GAME_BLACKJACK = 2,
+    CASINO_PHASE = 0x0041F1F0u,
+    CASINO_PHASE_SETTLED = 1,
+    CASINO_PHASE_TABLE = 2,
+    CASINO_STEP = 0x0041F1F1u,
+    CASINO_STEP_BETTING = 0,
+
+    MAP_SETTLE_FRAMES = 30,
+    BONUS_SCREEN_FRAMES = 7 * 60,
+    BONUS_SKIP_FRAMES = 2 * 60,
+    BET_SECONDS = 10,
+    PAYOUT_FRAMES = 4 * 60,
+    STEP_LIMIT_FRAMES = 40 * 60,     /* a jump between places that never lands */
+    HOPPING_LIMIT_FRAMES = 150 * 60, /* two crossings take well under a minute */
+    HAND_LIMIT_FRAMES = 120 * 60
 };
 
 static const uint32_t MENU_NONE = 0xFFFFFFFFu;
@@ -211,6 +319,49 @@ static bool answered;      /* this match's results have been answered */
 static uint32_t last_prize; /* what the last won match added to the score */
 static uint16_t last_award; /* the suit it awarded, ARCADE_NO_SUIT for none */
 
+/* The vacation base's progress through a run (see "Vacation base" below). */
+typedef enum VacationStep {
+    VAC_OFF,          /* no vacation: Exhibition, or between runs */
+    VAC_MENUS,        /* main menu and save select, to a new vacation */
+    VAC_STARTING,     /* the vacation is started: on to the map */
+    VAC_TO_MATCH,     /* back on the map: cast the round, off to its beach */
+    VAC_MATCH,        /* the round is played */
+    VAC_RESULTS,      /* the round is over: the game's results, then ours */
+    VAC_HOP_GO,       /* to the pool's Hopping game */
+    VAC_HOP,          /* Hopping is played */
+    VAC_HOP_SCORE,    /* its bonus, while the game returns to the map */
+    VAC_BET,          /* casino bonus: one hand or three, while on the way */
+    VAC_CASINO_GO,    /* to the blackjack table */
+    VAC_TABLE,        /* a hand is played */
+    VAC_PAYOUT,       /* what it paid */
+    VAC_CASINO_LEAVE, /* away from the table, back to the map */
+    VAC_LEAVE         /* the run is over: leave the island for the title */
+} VacationStep;
+
+static struct {
+    VacationStep step;
+    uint32_t frames;      /* in this step */
+    uint32_t map_frames;  /* on the idle map */
+    bool armed;           /* the match has started: both won flags seen clear */
+    bool forced;          /* the results were told to close */
+    bool left;            /* the island was told to end */
+    uint8_t bonus_played; /* rounds cleared when the last bonus stage was played */
+    /* Hopping */
+    bool hop_ready, hop_started, hop_fell;
+    uint8_t hop_last, hop_stages;
+    uint32_t hop_stage_points, hop_points;
+    /* Casino */
+    uint8_t bet_cursor, hands, hand;
+    bool dealt, settled;
+    uint32_t stake, payout, bonus_total, money_settled;
+} vac;
+
+static void vac_go(VacationStep step)
+{
+    vac.step = step;
+    vac.frames = 0u;
+}
+
 /* ---- Input ---------------------------------------------------------------- */
 
 typedef enum Hide { HIDE_NONE, HIDE_START, HIDE_ALL, HIDE_ALL_BUT_START } Hide;
@@ -225,6 +376,7 @@ static bool raw_a[PORTS], raw_b[PORTS], last_a[PORTS], last_b[PORTS];
 static uint16_t auto_buttons;
 static bool auto_b;
 static bool auto_a;
+static bool auto_x;
 static unsigned auto_polls;
 
 void recomp_arcade_set_source(RecompInputSampleSource source)
@@ -265,12 +417,13 @@ bool recomp_arcade_sample(uint32_t port, RecompInputGamepad *gamepad)
         gamepad->buttons = start;
     }
     if (port == 0u) {
-        if (auto_buttons == 0u && !auto_a && !auto_b) {
+        if (auto_buttons == 0u && !auto_a && !auto_b && !auto_x) {
             auto_polls = 0;
         } else if (++auto_polls % AUTO_PRESS_POLLS == 0u) {
             gamepad->buttons |= auto_buttons;
             if (auto_a) gamepad->analog_buttons[ANALOG_A] = 0xFFu;
             if (auto_b) gamepad->analog_buttons[ANALOG_B] = 0xFFu;
+            if (auto_x) gamepad->analog_buttons[ANALOG_X] = 0xFFu;
         }
     }
     return true;
@@ -671,6 +824,7 @@ static void take_result(void)
 /* Keeps the results up while arcade mode uses them. */
 static void hold_results(void)
 {
+    if (recomp_arcade_vacation_base()) return; /* the vacation's results close by themselves */
     if (!answered && (int32_t)*recomp_memory_u32(RESULTS_WAIT) < RESULTS_HOLD / 2) {
         *recomp_memory_u32(RESULTS_WAIT) = RESULTS_HOLD;
     }
@@ -735,7 +889,7 @@ static bool game_select(void)
 
     if (setting < 0) {
         const char *value = getenv("RECOMP_ARCADE_GAME_SELECT");
-        setting = value != NULL && strcmp(value, "1") == 0;
+        setting = value != NULL && strcmp(value, "1") == 0 && !recomp_arcade_vacation_base();
     }
     return setting != 0;
 }
@@ -787,11 +941,17 @@ static void finish_pick(void)
     player_slot = 0u;
     player_suit = random_swimsuit(picked_girl);
     partner_suit = random_swimsuit(picked_partner);
-    set_people();
+    if (!recomp_arcade_vacation_base()) set_people();
     cast.valid = false;
     match_asked = false;
     arcade_run_team(&run, picked_girl, picked_partner);
     draw_schedule();
+    if (recomp_arcade_vacation_base()) {
+        vac_go(VAC_MENUS);
+        vac.bonus_played = 0u;
+        /* Its pick hook waits for the girl to read "none" (see vac_menus). */
+        *recomp_memory(VACATION_GIRL, 1u) = 0u;
+    }
     fprintf(stderr, "[arcade] team picked: %s with %s, %u rounds\n", girl_name(run.girl), girl_name(run.partner),
             (unsigned)run.rounds);
 }
@@ -910,6 +1070,529 @@ static bool girl_ratings(uint8_t girl, uint8_t rating[ARCADE_UI_STATS])
     return true;
 }
 
+static void name_entry(void);
+
+/* ---- Vacation base ------------------------------------------------------------ */
+
+/* The default base. After the picker the run walks the main menu and save
+   select to a new vacation in Vacation 1 (the run's own saves, wiped at
+   launch), then starts it as the picked girl from the new vacation's own
+   hook, so there is no opening, airplane pick or arrival talk: the island
+   opens on the map, morning of day 2. Each round arcade mode writes the
+   girl records (her partner, the round's opponents as a pair at the
+   round's beach, everyone else at the pool), the time of day and the map's
+   cursor, then jumps to volleyball as the map's beach invitation does.
+   After a round the game's own results close by themselves (about 7 s) and
+   the island returns to the map; arcade mode's screens show over a
+   backdrop meanwhile. Bonus stages go through the pool (Hopping) and the
+   Casino's blackjack table. A finished run ends the visit, which returns
+   to the title. Everything between is under the black TRANSITION. */
+
+static uint8_t *girl_record(uint8_t girl)
+{
+    return recomp_memory(GIRL_RECORDS + girl * GIRL_RECORD_SIZE, GIRL_RECORD_SIZE);
+}
+
+static bool list_open(unsigned list)
+{
+    return *recomp_memory_u32(LIST_BASE + list * LIST_STRIDE + LIST_PHASE) == LIST_OPEN;
+}
+
+static uint16_t list_cursor(unsigned list)
+{
+    return *recomp_memory_u16(LIST_BASE + list * LIST_STRIDE + LIST_CURSOR);
+}
+
+/* The item of an open list whose text is `label`, or -1. */
+static int list_find(unsigned list, const char *label)
+{
+    const uint32_t base = LIST_BASE + list * LIST_STRIDE;
+    const uint32_t count = *recomp_memory_u32(base + LIST_ITEMS);
+
+    for (uint32_t item = 0; item < count && item < 10u; ++item) {
+        const uint32_t text = *recomp_memory_u32(base + LIST_TEXTS + item * 4u);
+        size_t at = 0;
+
+        if (text == 0u) continue;
+        while (label[at] != '\0' && *recomp_memory(text + (uint32_t)at, 1u) == (uint8_t)label[at]) ++at;
+        if (label[at] == '\0' && *recomp_memory(text + (uint32_t)at, 1u) == 0u) return (int)item;
+    }
+    return -1;
+}
+
+/* Moves list `list`'s cursor to `item` with presses, then confirms. */
+static void list_choose(unsigned list, unsigned item)
+{
+    const uint16_t cursor = list_cursor(list);
+
+    if (cursor < item) auto_buttons = BUTTON_DOWN;
+    else if (cursor > item) auto_buttons = BUTTON_UP;
+    else auto_a = true;
+}
+
+/* The round's time of day on day 2 (the last round's once the run is
+   past it). On the court, after the round is decided, one part earlier:
+   the game moves the time on by one part as the results close, and works
+   out the part its places draw from that, so the map then opens on the
+   next round's time. Not across the night before day 2, which would start
+   a new day: a retried first round leaves the court a part later and the
+   drawn part is put back by hand. */
+static void vac_hold_time(uint8_t place)
+{
+    const uint8_t rounds = run.rounds != 0u ? run.rounds : ARCADE_ROUNDS_REGULAR;
+    const uint8_t round = run.round < rounds ? run.round : (uint8_t)(rounds - 1u);
+    const uint8_t part = (uint8_t)arcade_round_time_of_day(rounds, round);
+    uint8_t index = (uint8_t)((ARCADE_DAY - 1) * PARTS_A_DAY + part);
+
+    if (place == ARCADE_PLACE_VOLLEYBALL) {
+        if (vac.step == VAC_RESULTS && part != 0u) --index;
+    } else {
+        *recomp_memory(DRAWN_PART, 1u) = part;
+    }
+    *recomp_memory(TIME_INDEX, 1u) = index;
+    *recomp_memory(TIME_INDEX_COPY, 1u) = index;
+}
+
+/* The round's beach and opponents into the girl records, before the jump
+   to volleyball. */
+static void vac_cast(void)
+{
+    uint8_t beach;
+
+    if (!cast.valid || cast.round != run.round) draw_cast();
+    beach = arcade_vacation_beach_for_court(cast.court);
+    if (beach == ARCADE_PLACE_NONE) beach = ARCADE_LOCATION_NIKI;
+    for (uint8_t girl = 0; girl < ARCADE_GIRLS; ++girl) {
+        uint8_t *record = girl_record(girl);
+
+        if (girl == run.girl || girl == run.partner) {
+            const uint8_t other = girl == run.girl ? run.partner : run.girl;
+
+            record[RECORD_PARTNER] = other;
+            if (record[RECORD_AFFINITY + other] < PARTNER_AFFINITY) record[RECORD_AFFINITY + other] = PARTNER_AFFINITY;
+        } else if (girl == cast.girl[0] || girl == cast.girl[1]) {
+            record[RECORD_LOCATION] = beach;
+            record[RECORD_PARTNER] = girl == cast.girl[0] ? cast.girl[1] : cast.girl[0];
+        } else {
+            record[RECORD_LOCATION] = ARCADE_LOCATION_POOLSIDE;
+            record[RECORD_PARTNER] = NO_PARTNER;
+        }
+    }
+    *recomp_memory(MAP_LOCATION, 1u) = beach;
+    vac_hold_time(ARCADE_PLACE_MAP);
+    fprintf(stderr, "[arcade] round %u: beach %u (court %u), opponents %s and %s\n", run.round + 1u, beach, cast.court,
+            girl_name(cast.girl[0]), girl_name(cast.girl[1]));
+}
+
+/* Main menu, then save select, to a new vacation in Vacation 1; its first
+   step (the girl set to "none") starts it as the picked girl. */
+static void vac_menus(void)
+{
+    hide = HIDE_ALL;
+    if (mem8(VACATION_GIRL) == VACATION_GIRL_NONE) {
+        if (!arcade_vacation_call(VACATION_START, run.girl)) {
+            fprintf(stderr, "[arcade] could not start the vacation; arcade mode disabled\n");
+            unsupported = true;
+            ready = false;
+            return;
+        }
+        vac_hold_time(ARCADE_PLACE_NONE);
+        vac.armed = false;
+        vac_go(VAC_STARTING);
+        fprintf(stderr, "[arcade] vacation started as %s with %s\n", girl_name(run.girl), girl_name(run.partner));
+        return;
+    }
+    if (menu_frames < MENU_SETTLE_FRAMES) return;
+    switch (mem8(MENU_SCREEN)) {
+    case MENU_SCREEN_MAIN:
+        if (!list_open(0u)) break;
+        list_choose(0u, MAIN_MENU_ISLAND);
+        break;
+    case MENU_SCREEN_SAVE_SELECT:
+        /* The vacations live in the profile, which the game saves after
+           each match: from the second run on Vacation 1 holds the last
+           run's, and is deleted (and the deletion confirmed) first. */
+        for (unsigned list = 0; list < LIST_COUNT; ++list) {
+            const int yes = list_open(list) ? list_find(list, "Yes") : -1;
+
+            if (yes >= 0) {
+                /* Yes and No sit side by side, the cursor on No. */
+                if (list_cursor(list) > (unsigned)yes) auto_buttons = BUTTON_LEFT;
+                else auto_a = true;
+                return;
+            }
+        }
+        if (list_open(LIST_SAVE_PROMPT)) {
+            int item = list_find(LIST_SAVE_PROMPT, "New Game");
+
+            if (item < 0) item = list_find(LIST_SAVE_PROMPT, "Delete a saved game");
+            if (item >= 0) {
+                list_choose(LIST_SAVE_PROMPT, (unsigned)item);
+            } else if ((vac.frames++ % (10u * FPS)) == 0u) {
+                fprintf(stderr, "[arcade] Vacation 1 offers no New Game\n");
+            }
+        } else if (mem8(SAVE_SELECT_STEP) == SAVE_SELECT_STEP_VACATIONS) {
+            if (mem8(SAVE_SELECT_VACATION) > 0u) auto_buttons = BUTTON_LEFT;
+            else auto_a = true;
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+/* Volleyball: points to win as the ladder says, the result to the rules. */
+static void vac_match(uint8_t place)
+{
+    if (place != ARCADE_PLACE_VOLLEYBALL) {
+        hide = HIDE_ALL;
+        if (vac.frames > STEP_LIMIT_FRAMES && !arcade_vacation_pending()) {
+            fprintf(stderr, "[arcade] volleyball did not open; trying again\n");
+            vac_go(VAC_TO_MATCH);
+        }
+        return;
+    }
+    /* START and BACK would open the pause menu, whose quit leaves. */
+    hide = HIDE_START;
+    set_points();
+    if (!vac.armed) {
+        if (mem8(TEAM_WON) == 0u && mem8(TEAM_WON + 1u) == 0u) {
+            vac.armed = true;
+            player_slot = 0u;
+            for (unsigned slot = 0; slot < SLOT_COUNT; ++slot) {
+                if (mem8(PLAYER + slot * PLAYER_SIZE + PLAYER_CPU) == 0u) {
+                    player_slot = (uint8_t)slot;
+                    break;
+                }
+            }
+            fprintf(stderr, "[arcade] match: characters %u %u %u %u, player in slot %u\n", mem8(PLAYER + 1u),
+                    mem8(PLAYER + PLAYER_SIZE + 1u), mem8(PLAYER + 2u * PLAYER_SIZE + 1u),
+                    mem8(PLAYER + 3u * PLAYER_SIZE + 1u), player_slot);
+        }
+        return;
+    }
+    if (mem8(TEAM_WON) != 0u || mem8(TEAM_WON + 1u) != 0u) {
+        hide = HIDE_ALL;
+        take_result();
+        vac.forced = false;
+        vac_go(VAC_RESULTS);
+    }
+}
+
+/* Hopping: START is pressed for the player; then the game's own controls.
+   A crossing ends in state 7, which lasts a frame before the next one
+   starts with the points zeroed; any other end is a fall. */
+static void hop_finish(void)
+{
+    const uint32_t bonus = arcade_hopping_bonus(vac.hop_points, vac.hop_fell);
+
+    *recomp_memory_u32(HOP_DONE) = 1u;
+    run.score += bonus;
+    vac.bonus_total = bonus;
+    fprintf(stderr, "[arcade] hopping: %u stages, %u nice points%s, bonus %u, score %u\n", vac.hop_stages,
+            (unsigned)vac.hop_points, vac.hop_fell ? ", fell" : "", (unsigned)bonus, (unsigned)run.score);
+    vac_go(VAC_HOP_SCORE);
+}
+
+static void hop_crossed(void)
+{
+    vac.hop_points += vac.hop_stage_points;
+    vac.hop_stage_points = 0u;
+    if (++vac.hop_stages >= ARCADE_HOPPING_STAGES) hop_finish();
+}
+
+static void vac_hopping(uint8_t place)
+{
+    const uint8_t state = (uint8_t)*recomp_memory_u32(HOP_STATE);
+    const uint32_t points = *recomp_memory_u32(HOP_POINTS);
+
+    hide = vac.hop_started ? HIDE_START : HIDE_ALL;
+    if (place != ARCADE_PLACE_HOPPING) return;
+    if (!vac.hop_started) {
+        if (state == HOP_STATE_WAITING) {
+            vac.hop_ready = true;
+            auto_buttons = BUTTON_START;
+        } else if (vac.hop_ready && state == HOP_STATE_PLAYING) {
+            vac.hop_started = true;
+            vac.hop_last = state;
+        }
+        return;
+    }
+    if (state == HOP_STATE_PLAYING) {
+        if (vac.hop_last == HOP_STATE_PLAYING && points < vac.hop_stage_points) {
+            hop_crossed(); /* the frame of state 7 went unseen */
+        } else {
+            vac.hop_stage_points = points;
+        }
+    } else if (vac.hop_last == HOP_STATE_PLAYING) {
+        if (state == HOP_STATE_CLEARED) {
+            hop_crossed();
+        } else {
+            vac.hop_points += vac.hop_stage_points;
+            vac.hop_fell = true;
+            hop_finish();
+            return;
+        }
+    }
+    vac.hop_last = state;
+    if (vac.step == VAC_HOP && vac.frames > HOPPING_LIMIT_FRAMES) {
+        vac.hop_points += vac.hop_stage_points;
+        vac.hop_fell = true;
+        hop_finish();
+    }
+}
+
+/* Blackjack, one hand: the stake on the bet and in hand, then the deal;
+   the player plays the hand with the table's own buttons. */
+static void vac_table(void)
+{
+    const uint8_t phase = mem8(CASINO_PHASE), step = mem8(CASINO_STEP);
+    const uint32_t money = *recomp_memory_u32(CASINO_MONEY);
+
+    if (!vac.dealt) {
+        hide = HIDE_ALL;
+        if (phase == CASINO_PHASE_TABLE && step == CASINO_STEP_BETTING) {
+            *recomp_memory_u32(CASINO_MONEY) = vac.stake;
+            *recomp_memory_u32(CASINO_BET) = vac.stake;
+            auto_x = true; /* Deal */
+        } else if (phase == CASINO_PHASE_TABLE) {
+            vac.dealt = true;
+            vac.settled = false;
+            fprintf(stderr, "[arcade] casino hand %u of %u dealt, stake %u\n", vac.hand, vac.hands, (unsigned)vac.stake);
+        }
+        return;
+    }
+    if (!vac.settled) {
+        hide = HIDE_START; /* A hit, B stand, X double down, Y surrender */
+        if (phase == CASINO_PHASE_SETTLED) {
+            vac.settled = true;
+            vac.money_settled = money;
+        } else if (phase == CASINO_PHASE_TABLE && step == CASINO_STEP_BETTING) {
+            /* The settled frame went unseen and the table already took the
+               next bet from the money in hand. */
+            vac.settled = true;
+            vac.money_settled = money + *recomp_memory_u32(CASINO_BET);
+        } else if (vac.frames > HAND_LIMIT_FRAMES) {
+            vac.settled = true;
+            vac.money_settled = 0u;
+        } else {
+            return;
+        }
+    }
+    hide = HIDE_ALL;
+    if (phase == CASINO_PHASE_SETTLED) {
+        if (money > vac.money_settled) vac.money_settled = money;
+        return;
+    }
+    vac.payout = arcade_casino_winnings(vac.stake, vac.money_settled);
+    run.score += vac.payout;
+    vac.bonus_total += vac.payout;
+    fprintf(stderr, "[arcade] casino hand %u of %u: money %u after, winnings %u, score %u\n", vac.hand, vac.hands,
+            (unsigned)vac.money_settled, (unsigned)vac.payout, (unsigned)run.score);
+    vac_go(VAC_PAYOUT);
+}
+
+/* Ends a visit: the island is told its place is gone once it rests on the
+   map, and the scene goes on to the title. */
+static void vac_leave(uint8_t place)
+{
+    hide = HIDE_ALL;
+    if (vac.left) return;
+    if (place == ARCADE_PLACE_MAP && vac.map_frames >= MAP_SETTLE_FRAMES) {
+        *recomp_memory(PLACE_SHOWN, 1u) = PLACE_SHOWN_ENDED;
+        vac.left = true;
+        fprintf(stderr, "[arcade] leaving the island\n");
+    } else if (place != ARCADE_PLACE_NONE && place != ARCADE_PLACE_MAP && place != ARCADE_PLACE_VOLLEYBALL &&
+               !arcade_vacation_pending()) {
+        arcade_vacation_request(ARCADE_PLACE_MAP);
+    }
+}
+
+static void end_visit(void)
+{
+    if (recomp_arcade_vacation_base()) {
+        vac.left = false;
+        vac_go(VAC_LEAVE);
+    } else {
+        answer_results(RESULTS_QUIT);
+    }
+}
+
+/* After a won round: a bonus stage when one follows it, else the next
+   round. */
+static void vac_after_round(void)
+{
+    const uint8_t cleared = arcade_run_cleared(&run);
+    const ArcadeBonus bonus = cleared != vac.bonus_played ? arcade_bonus_after_round(run.rounds, cleared)
+                                                          : ARCADE_BONUS_NONE;
+
+    if (bonus == ARCADE_BONUS_HOPPING) {
+        vac.bonus_played = cleared;
+        vac.hop_ready = vac.hop_started = vac.hop_fell = false;
+        vac.hop_stages = 0u;
+        vac.hop_last = 0u;
+        vac.hop_stage_points = vac.hop_points = 0u;
+        arcade_vacation_request(ARCADE_PLACE_HOPPING);
+        vac_go(VAC_HOP_GO);
+        fprintf(stderr, "[arcade] bonus stage: Hopping\n");
+    } else if (bonus == ARCADE_BONUS_CASINO && run.score != 0u) {
+        vac.bonus_played = cleared;
+        vac.bet_cursor = 0u;
+        vac.bonus_total = vac.payout = 0u;
+        vac.hands = 1u;
+        vac.hand = 0u;
+        arcade_vacation_request(ARCADE_PLACE_CASINO);
+        vac_go(VAC_BET);
+        fprintf(stderr, "[arcade] bonus stage: Casino\n");
+    } else {
+        vac_go(VAC_TO_MATCH);
+    }
+}
+
+/* One frame on the island. */
+static void vac_island(void)
+{
+    const uint8_t place = arcade_vacation_place();
+
+    ++vac.frames;
+    vac.map_frames = place == ARCADE_PLACE_MAP && !arcade_vacation_pending() ? vac.map_frames + 1u : 0u;
+    hide = HIDE_ALL;
+    if (vac.step != VAC_LEAVE) vac_hold_time(place);
+    /* The vacation's results wait for A: it is pressed once ROUND CLEAR
+       (or the continue countdown) has had its time; should they still not
+       close, they are quit as the pause menu's quit does, within 15 s. */
+    if (vac.step == VAC_RESULTS && place == ARCADE_PLACE_VOLLEYBALL && vac.frames >= RESULTS_SHOW_FRAMES) auto_a = true;
+    if (vac.step == VAC_RESULTS && place == ARCADE_PLACE_VOLLEYBALL && vac.frames >= GAME_OVER_FRAMES && !vac.forced) {
+        *recomp_memory_u32(RESULTS_CHOICE) = 1u;
+        *recomp_memory(MATCH_OVER, 1u) = 1u;
+        vac.forced = true;
+        fprintf(stderr, "[arcade] results closed\n");
+    }
+    switch (run.state) {
+    case ARCADE_CONTINUE:
+        if (!answered) arcade_run_continue_frame(&run, &coins, &config, (pressed_buttons & BUTTON_START) != 0u);
+        if (run.state == ARCADE_MATCH) {
+            fprintf(stderr, "[arcade] continue: round %u again\n", run.round + 1u);
+            vac.armed = false;
+            vac_go(VAC_TO_MATCH);
+        }
+        return;
+    case ARCADE_NAME_ENTRY:
+        name_entry();
+        return;
+    case ARCADE_MATCH:
+        break;
+    default:
+        if (vac.step == VAC_LEAVE) vac_leave(place);
+        return;
+    }
+
+    switch (vac.step) {
+    case VAC_MENUS:
+    case VAC_STARTING:
+        if (place == ARCADE_PLACE_MAP) vac_go(VAC_TO_MATCH);
+        break;
+    case VAC_TO_MATCH:
+        if (place == ARCADE_PLACE_MAP) {
+            if (vac.map_frames >= MAP_SETTLE_FRAMES) {
+                vac_cast();
+                vac.armed = false;
+                arcade_vacation_request(ARCADE_PLACE_VOLLEYBALL);
+                vac_go(VAC_MATCH);
+            }
+        } else if (place != ARCADE_PLACE_NONE && place != ARCADE_PLACE_VOLLEYBALL && !arcade_vacation_pending()) {
+            arcade_vacation_request(ARCADE_PLACE_MAP);
+        }
+        break;
+    case VAC_MATCH:
+        vac_match(place);
+        break;
+    case VAC_RESULTS:
+        /* A won round: ROUND CLEAR over the results, then over the map. */
+        if (vac.frames >= RESULTS_SHOW_FRAMES && place == ARCADE_PLACE_MAP) vac_after_round();
+        break;
+    case VAC_HOP_GO:
+        if (place == ARCADE_PLACE_HOPPING) {
+            vac_go(VAC_HOP);
+        } else if (vac.frames > STEP_LIMIT_FRAMES) {
+            fprintf(stderr, "[arcade] Hopping did not open; skipped\n");
+            vac_go(VAC_TO_MATCH);
+        } else if (!arcade_vacation_pending() && place != ARCADE_PLACE_NONE) {
+            arcade_vacation_request(ARCADE_PLACE_HOPPING);
+        }
+        break;
+    case VAC_HOP:
+        vac_hopping(place);
+        break;
+    case VAC_HOP_SCORE:
+        if (place == ARCADE_PLACE_POOL && !arcade_vacation_pending()) arcade_vacation_request(ARCADE_PLACE_MAP);
+        if (vac.frames >= BONUS_SCREEN_FRAMES ||
+            (vac.frames >= BONUS_SKIP_FRAMES && (pressed_a || (pressed_buttons & BUTTON_START) != 0u))) {
+            vac_go(VAC_TO_MATCH);
+        }
+        break;
+    case VAC_BET: {
+        const bool pressed = vac.frames >= FPS / 2u && (pressed_a || (pressed_buttons & BUTTON_START) != 0u);
+
+        if (pressed_buttons & (BUTTON_LEFT | BUTTON_RIGHT | BUTTON_UP | BUTTON_DOWN)) vac.bet_cursor ^= 1u;
+        if (pressed || vac.frames >= BET_SECONDS * FPS) {
+            vac.hands = vac.bet_cursor != 0u ? 3u : 1u;
+            vac.stake = arcade_casino_stake(run.score, vac.hands);
+            vac.hand = 1u;
+            vac.dealt = vac.settled = false;
+            fprintf(stderr, "[arcade] casino: %u hand%s of %u\n", vac.hands, vac.hands > 1u ? "s" : "",
+                    (unsigned)vac.stake);
+            vac_go(vac.stake != 0u ? VAC_CASINO_GO : VAC_CASINO_LEAVE);
+        }
+        break;
+    }
+    case VAC_CASINO_GO:
+        if (place == ARCADE_PLACE_CASINO) {
+            if (mem8(CASINO_GAME) == CASINO_GAME_BLACKJACK && mem8(CASINO_PHASE) == CASINO_PHASE_TABLE) {
+                vac_go(VAC_TABLE);
+            } else if (list_open(LIST_PLACE_MENU) && mem8(CASINO_PHASE) == 0u) {
+                list_choose(LIST_PLACE_MENU, CASINO_BLACKJACK_ITEM);
+            }
+        } else if (!arcade_vacation_pending() && place != ARCADE_PLACE_NONE) {
+            arcade_vacation_request(ARCADE_PLACE_CASINO);
+        }
+        if (vac.step == VAC_CASINO_GO && vac.frames > STEP_LIMIT_FRAMES) {
+            fprintf(stderr, "[arcade] the blackjack table did not open; casino skipped\n");
+            vac_go(VAC_CASINO_LEAVE);
+        }
+        break;
+    case VAC_TABLE:
+        vac_table();
+        break;
+    case VAC_PAYOUT:
+        if (vac.frames >= PAYOUT_FRAMES) {
+            if (vac.hand < vac.hands) {
+                ++vac.hand;
+                vac.dealt = vac.settled = false;
+                vac.payout = 0u;
+                vac_go(VAC_TABLE);
+            } else {
+                fprintf(stderr, "[arcade] casino bonus %u, score %u\n", (unsigned)vac.bonus_total, (unsigned)run.score);
+                vac_go(VAC_CASINO_LEAVE);
+            }
+        }
+        break;
+    case VAC_CASINO_LEAVE:
+        if (place == ARCADE_PLACE_CASINO && mem8(CASINO_PHASE) != 0u) {
+            /* Quit, while the table waits for a bet. */
+            if (mem8(CASINO_PHASE) == CASINO_PHASE_TABLE && mem8(CASINO_STEP) == CASINO_STEP_BETTING) auto_b = true;
+        } else if (place != ARCADE_PLACE_NONE) {
+            vac_go(VAC_TO_MATCH);
+        }
+        break;
+    case VAC_LEAVE:
+        vac_leave(place);
+        break;
+    default:
+        break;
+    }
+}
+
 /* ---- Overlay ---------------------------------------------------------------- */
 
 static const char *girl_name(uint8_t girl)
@@ -945,6 +1628,7 @@ static void show_text(uint8_t scene)
         recomp_overlay_set_hint(&text, "Pick your girl, her swimsuit and your partner");
         break;
     case ARCADE_MATCH:
+        if (recomp_arcade_vacation_base()) break; /* the canvas screens, or the game's own bonus stage */
         if (scene == SCENE_MATCH && !result_taken) {
             recomp_overlay_set_hint(&text, "");
             recomp_overlay_add_line(&text, "ROUND %u/%u  TO %u  SCORE %u", run.round + 1u, (unsigned)run.rounds,
@@ -1132,6 +1816,23 @@ static ArcadeUiScreen pick_screen(uint8_t scene)
         if (pick_step == PICK_RUN) return ARCADE_UI_PICK_RUN;
         return pick_step == 0u ? ARCADE_UI_PICK_GIRL : ARCADE_UI_PICK_PARTNER;
     case ARCADE_MATCH:
+        if (recomp_arcade_vacation_base()) {
+            switch (vac.step) {
+            case VAC_MATCH:
+                if (arcade_vacation_place() != ARCADE_PLACE_VOLLEYBALL || !vac.armed) return ARCADE_UI_TRANSITION;
+                if (ui_screen == ARCADE_UI_ROUND_INTRO && ui_frame >= ROUND_INTRO_FRAMES) return ARCADE_UI_MATCH;
+                if (ui_screen == ARCADE_UI_MATCH) return ARCADE_UI_MATCH;
+                return ARCADE_UI_ROUND_INTRO;
+            case VAC_RESULTS: return ARCADE_UI_ROUND_CLEAR;
+            /* The game's own Hopping and blackjack table, once under way. */
+            case VAC_HOP: return vac.hop_started ? ARCADE_UI_NONE : ARCADE_UI_TRANSITION;
+            case VAC_TABLE: return vac.dealt ? ARCADE_UI_NONE : ARCADE_UI_TRANSITION;
+            case VAC_HOP_SCORE: return ARCADE_UI_BONUS_HOPPING;
+            case VAC_BET: return ARCADE_UI_BONUS_BET;
+            case VAC_PAYOUT: return ARCADE_UI_BONUS_PAYOUT;
+            default: return ARCADE_UI_TRANSITION;
+            }
+        }
         /* Between the picks or a won round and the next match: black, so
            the title's exit and the main menu never show. */
         if (scene != SCENE_MATCH) return game_select() ? ARCADE_UI_NONE : ARCADE_UI_TRANSITION;
@@ -1154,6 +1855,15 @@ static void show(uint8_t scene)
     const ArcadeUiScreen screen = pick_screen(scene);
 
     if (run.state != ARCADE_ATTRACT) attract_frame = 0u;
+    if (screen != ui_screen && run.state != ARCADE_ATTRACT) {
+        /* For scripted runs: which arcade screen is up (arcade_ui.h order). */
+        static const char *const names[ARCADE_UI_SCREEN_COUNT] = {
+            "none", "title", "high scores", "unlocks", "pick girl", "pick partner", "round intro", "match",
+            "round clear", "continue", "hopping bonus", "casino bet", "casino payout", "name entry", "game over",
+            "operator", "transition", "lesson", "lesson", "lesson", "lesson", "pick run", "credits", "rating"};
+
+        fprintf(stderr, "[arcade] screen %s\n", screen < ARCADE_UI_SCREEN_COUNT ? names[screen] : "?");
+    }
     ui_frame = screen == ui_screen ? ui_frame + 1u : 0u;
     ui_screen = screen;
     if (screen == ARCADE_UI_NONE) {
@@ -1242,6 +1952,25 @@ static void show(uint8_t scene)
         view.cursor = operator_row;
         view.cover = true;
     }
+    if (recomp_arcade_vacation_base() && scene == SCENE_ISLAND) {
+        /* Off the court and the game's own bonus screens, arcade screens
+           stand on a backdrop in place of the map and places behind. */
+        view.backdrop = arcade_vacation_place() != ARCADE_PLACE_VOLLEYBALL && screen != ARCADE_UI_BONUS_PAYOUT;
+        view.nice_points = vac.hop_points;
+        view.clear_points = ARCADE_HOPPING_CLEAR_POINTS;
+        view.fell = vac.hop_fell;
+        view.casino = ARCADE_UI_BLACKJACK;
+        view.bet = vac.stake;
+        view.payout = vac.payout;
+        view.hands = vac.hands;
+        view.hand = vac.hand;
+        view.bonus_total = vac.bonus_total;
+        if (screen == ARCADE_UI_BONUS_BET) {
+            view.cursor = vac.bet_cursor;
+            view.seconds_total = BET_SECONDS;
+            view.seconds_left = (uint8_t)(vac.frames >= BET_SECONDS * FPS ? 0u : (BET_SECONDS * FPS - vac.frames + FPS - 1u) / FPS);
+        }
+    }
     if (screen == ARCADE_UI_CONTINUE) {
         view.seconds_left = (uint8_t)((run.continue_frames_left + FPS - 1u) / FPS);
         view.seconds_total = config.continue_seconds;
@@ -1311,7 +2040,7 @@ static void name_entry(void)
             finale_frames = arcade_ui_credits_frames();
             finale_scores_frames = 0u;
         } else {
-            answer_results(RESULTS_QUIT);
+            end_visit();
         }
     }
 }
@@ -1397,6 +2126,7 @@ void recomp_arcade_frame(void)
     auto_buttons = 0u;
     auto_a = false;
     auto_b = false;
+    auto_x = false;
     scene = mem8(SCENE);
     if (arcade_coin_sample(&coins, &config, recomp_input_host_key(RECOMP_INPUT_HOST_KEY_COIN) || coin_file(),
                            frames * (1000u / FPS))) {
@@ -1440,7 +2170,8 @@ void recomp_arcade_frame(void)
             finale_scores_frames = 0u;
         }
         if (finale_frames == 0u && finale_scores_frames == 0u) {
-            if (!answered) answer_results(RESULTS_QUIT); /* on to the title */
+            if (recomp_arcade_vacation_base()) end_visit(); /* on to the title */
+            else if (!answered) answer_results(RESULTS_QUIT);
         } else {
             hold_results();
         }
@@ -1469,6 +2200,13 @@ void recomp_arcade_frame(void)
         operator_open = true;
         operator_row = 0u;
         hide = HIDE_ALL;
+        show(scene);
+        return;
+    }
+
+    if (vac.step == VAC_LEAVE && scene == SCENE_TITLE) vac_go(VAC_OFF);
+    if (recomp_arcade_vacation_base() && vac.step != VAC_OFF && scene == SCENE_ISLAND) {
+        vac_island();
         show(scene);
         return;
     }
@@ -1547,6 +2285,8 @@ void recomp_arcade_frame(void)
                the round starts from the main menu under the transition. */
             hide = HIDE_ALL;
             leave_title();
+        } else if (scene == SCENE_MENU && recomp_arcade_vacation_base()) {
+            vac_menus();
         } else if (scene == SCENE_MENU) {
             hide = HIDE_ALL;
             result_taken = false;

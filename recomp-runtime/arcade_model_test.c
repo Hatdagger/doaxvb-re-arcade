@@ -139,6 +139,37 @@ static int test_coins(void)
     return 0;
 }
 
+static int test_bonus_scoring(void)
+{
+    /* Hopping: Nice Points always count; the clear bonus needs both stages. */
+    CHECK(arcade_hopping_bonus(0u, true) == 0u);
+    CHECK(arcade_hopping_bonus(2500u, true) == 2500u);
+    CHECK(arcade_hopping_bonus(7300u, false) == 7300u + ARCADE_HOPPING_CLEAR_POINTS);
+    CHECK(ARCADE_HOPPING_STAGES == 2);
+
+    /* Casino stakes: the whole score, or a third of it per hand. */
+    CHECK(arcade_casino_stake(450000u, 1u) == 450000u);
+    CHECK(arcade_casino_stake(450000u, 3u) == 150000u);
+    CHECK(arcade_casino_stake(100000u, 3u) == 33333u);
+    CHECK(arcade_casino_stake(0u, 1u) == 0u);
+    CHECK(arcade_casino_stake(450000u, 2u) == 0u);
+
+    /* A hand starts with the stake bet and the stake in hand. */
+    {
+        const uint32_t s = 150000u;
+
+        CHECK(arcade_casino_winnings(s, s) == 0u);             /* lost: the bet is gone */
+        CHECK(arcade_casino_winnings(s, 0u) == 0u);            /* doubled and lost */
+        CHECK(arcade_casino_winnings(s, s + s / 2u) == 0u);    /* surrendered: half back */
+        CHECK(arcade_casino_winnings(s, 2u * s) == 0u);        /* push */
+        CHECK(arcade_casino_winnings(s, 3u * s) == s);         /* won 1:1 */
+        CHECK(arcade_casino_winnings(s, s + 5u * s / 2u) == 3u * s / 2u); /* blackjack 3:2 */
+        CHECK(arcade_casino_winnings(s, 4u * s) == 2u * s);    /* doubled and won */
+        CHECK(arcade_casino_winnings(4000000000u, 4000000000u) == 0u); /* no overflow */
+    }
+    return 0;
+}
+
 static int test_lengths(void)
 {
     static const uint8_t lengths[3] = {ARCADE_ROUNDS_SHORT, ARCADE_ROUNDS_REGULAR, ARCADE_ROUNDS};
@@ -575,7 +606,7 @@ static int test_schedule(void)
 
 int main(void)
 {
-    if (test_schedule() || test_coins() || test_ladder() || test_lengths() || test_award_values() || test_awards() || test_high_scores() || test_name_entry() ||
+    if (test_schedule() || test_bonus_scoring() || test_coins() || test_ladder() || test_lengths() || test_award_values() || test_awards() || test_high_scores() || test_name_entry() ||
         test_run() || test_versus() || test_file()) {
         return 1;
     }
