@@ -1730,9 +1730,10 @@ static uint32_t finale_frames, finale_scores_frames;
 static bool finale_holding; /* the still shore shot is held */
 
 /* The finale's still shot: the last round's sunset court, the camera held
-   facing the sea, every girl but the player's hidden, the game's HUD gone.
-   The match is not frozen (the pads are only read while it runs), so the
-   sea moves and so may the player's girl. Poses: docs, Finale shore shot. */
+   facing the sea, every girl hidden (the user's choice: no girls in the
+   end shot), the game's HUD gone. The match is not frozen (the pads are
+   only read while it runs), so the sea moves. Poses: docs, Finale shore
+   shot. */
 static void finale_shot(bool on)
 {
     if (on == finale_holding) return;
@@ -1753,7 +1754,7 @@ static void finale_shot(bool on)
     if (stage == 5u) recomp_free_camera_hold(beach_eye, beach_target, fov);
     else if (stage == 7u) recomp_free_camera_hold(arch_eye, arch_target, fov);
     else recomp_free_camera_hold(net_eye, net_target, fov);
-    recomp_scene_hide_girls((uint8_t)(0x0Fu & ~(1u << player_slot)));
+    recomp_scene_hide_girls(0x0Fu);
     fprintf(stderr, "[arcade] finale shot on stage %u\n", (unsigned)stage);
 }
 /* The age rating card on black: 10 s at boot, holding everything else
@@ -2039,6 +2040,10 @@ static void show(uint8_t scene)
             view.seconds_total = BET_SECONDS;
             view.seconds_left = (uint8_t)(vac.frames >= BET_SECONDS * FPS ? 0u : (BET_SECONDS * FPS - vac.frames + FPS - 1u) / FPS);
         }
+    }
+    if ((screen == ARCADE_UI_NAME_ENTRY || screen == ARCADE_UI_CREDITS ||
+         (screen == ARCADE_UI_HIGH_SCORES && finale_scores_frames > 0u)) && !finale_holding) {
+        view.backdrop = true; /* no girl behind the end screens: the shore shot or this */
     }
     if (screen == ARCADE_UI_CONTINUE) {
         view.over_results = recomp_arcade_vacation_base() && scene == SCENE_ISLAND &&

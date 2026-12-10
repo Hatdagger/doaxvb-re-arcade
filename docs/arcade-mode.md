@@ -367,7 +367,8 @@ with readable source): the vacation start `0xCA340`, the island goto
 casino and hopping state bytes above, and the message window's state and mode.
 
 **Open.** The run's swimsuits and the opponents' attitude are not yet
-applied to vacation matches; the finale has no shore shot here; the casino
+applied to vacation matches; the finale has no shore shot here (a plain
+backdrop instead); the casino
 camera sits oddly; the game's own Hopping and blackjack controls show their
 own prompts under TRANSITION.
 
@@ -505,10 +506,13 @@ or A skips the rest. The adapter keeps a copy of the run for the recap card,
 since finishing resets it. The match's results stay up behind the finale
 (the title's attract movie would play its sound) and are quit when it ends.
 From name entry on, the camera holds the last court's sunset shore shot
-(stage 5 or 7 pose, see Finale shore shot) with every girl but the player's
-hidden and the game's HUD gone. The match is not frozen, since the pads are
-only read while it runs, so the sea moves (the player's girl may too). If
-the game has left the match the finale falls back to a cover.
+(stage 5 or 7 pose, see Finale shore shot) with every girl hidden (the
+user's choice, 9 Dec 2026: no girls in the end shot) and the game's HUD
+gone. The match is not frozen, since the pads are only read while it runs,
+so the sea moves. Without the shot (a game over, the vacation base, or the
+game has left the match) name entry, the credits and the finale's high
+scores stand on the plain sky and sea backdrop, so no girl shows behind
+them.
 
 ## Credits finale: what is on the disc
 
