@@ -1722,9 +1722,10 @@ static void finale_shot(bool on)
     recomp_scene_hide_girls((uint8_t)(0x0Fu & ~(1u << player_slot)));
     fprintf(stderr, "[arcade] finale shot on stage %u\n", (unsigned)stage);
 }
-/* The age rating card: at boot, then between island visits (over the start
-   of the CPU demo, or of the island when the demo is off). */
-static uint32_t rating_frames = 8u * 60u;
+/* The age rating card on black: 10 s at boot, holding everything else
+   (the user's choice), then a 4 s page at the start of each island visit. */
+enum { RATING_BOOT_FRAMES = 10 * 60, RATING_PAGE_FRAMES = 4 * 60 };
+static uint32_t rating_frames = RATING_BOOT_FRAMES;
 static uint8_t rating_scene = 0xFFu;
 /* Scene 2 holds both the opening movie and the CPU demo, which alternate
    after the title. A movie is playing while the CRI decoder keeps turning
@@ -1960,6 +1961,7 @@ static void show(uint8_t scene)
         view.cursor = operator_row;
         view.cover = true;
     }
+    if (screen == ARCADE_UI_RATING) view.cover = true; /* on plain black */
     if (recomp_arcade_vacation_base() && scene == SCENE_ISLAND) {
         /* Off the court and the game's own bonus screens, arcade screens
            stand on a backdrop in place of the map and places behind. */
@@ -2192,9 +2194,8 @@ void recomp_arcade_frame(void)
                  (run.state == ARCADE_ATTRACT && (finale_frames > 0u || finale_scores_frames > 0u))));
     watch_movie();
     if (scene != rating_scene) {
-        if (rating_scene != 0xFFu && run.state == ARCADE_ATTRACT &&
-            ((scene == SCENE_ATTRACT && config.attract_demo && !demo_is_movie(scene)) || (scene == SCENE_TITLE && !config.attract_demo))) {
-            rating_frames = 6u * FPS;
+        if (rating_scene != 0xFFu && run.state == ARCADE_ATTRACT && scene == SCENE_TITLE) {
+            rating_frames = RATING_PAGE_FRAMES;
         }
         rating_scene = scene;
     }

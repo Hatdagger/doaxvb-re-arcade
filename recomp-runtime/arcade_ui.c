@@ -1813,7 +1813,13 @@ static void draw_credits(RecompCanvas *c, const ArcadeUiView *v)
 static void draw_rating(RecompCanvas *c, const ArcadeUiView *v)
 {
     const float in = ease(v->frame, 0u, 20u);
-    dim(c, in);
+    if (v->cover) {
+        /* Plain black behind the card: nothing of the game shows. */
+        RecompCanvasItem *black = recomp_canvas_fill(c, 0.0f, 0.0f, SCREEN_W, SCREEN_H, 0.0f, 0xFF000000u, 0xFF000000u);
+        if (black != NULL) black->flags |= RECOMP_CANVAS_FULL_WIDTH;
+    } else {
+        dim(c, in);
+    }
     const float x = 90.0f, y = 70.0f, w = 460.0f, h = 320.0f;
     recomp_canvas_fill(c, x, y, w, h, 12.0f, with_alpha(0xF8FFFFFFu, in), with_alpha(0xF8EEF2F5u, in));
     recomp_canvas_frame(c, x + 8.0f, y + 8.0f, w - 16.0f, h - 16.0f, 8.0f, 3.0f, with_alpha(0xFF101418u, in));
