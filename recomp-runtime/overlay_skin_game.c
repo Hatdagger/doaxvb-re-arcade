@@ -63,10 +63,10 @@ static unsigned load_portraits(void)
             if (fseek(file, 0, SEEK_END) == 0 && (size = ftell(file)) > 18 && size < 64L * 1024 * 1024 &&
                 fseek(file, 0, SEEK_SET) == 0 && (data = malloc((size_t)size)) != NULL &&
                 fread(data, 1, (size_t)size, file) == (size_t)size) {
-                /* Kept whole (4:5) and large enough for the pick screen's
+                /* Kept whole (4:5) at full 480x600 (the user's choice) for the pick screen's
                    big portrait on a 1080p window; cards crop the top. */
                 uint32_t width = 0u, height = 0u;
-                if (recomp_overlay_read_portrait_tga(data, (size_t)size, 384u, 480u, &portrait_pixels[girl], &width,
+                if (recomp_overlay_read_portrait_tga(data, (size_t)size, 480u, 600u, &portrait_pixels[girl], &width,
                         &height)) {
                     skin.portrait[girl].width = width;
                     skin.portrait[girl].height = height;
